@@ -1,0 +1,10 @@
+{
+  "name": "qxcn",
+  "version": "2.0.0",
+  "description": "Quần xã công nghệ — Công cụ Thủy lực, Kỹ thuật Môi trường & Kết cấu",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

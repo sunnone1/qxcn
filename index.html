@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quần xã công nghệ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .notebook-grid {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .katex { font-size: 0.94em; }
+    @keyframes modalPop {
+      from { opacity: 0; transform: translateY(12px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-pop { animation: modalPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @media print {
+      header, #sub-toolbar, #left-sidebar, #canvas-toolbar, #env-drawer, #welcome-modal, .no-print {
+        display: none !important;
+      }
+      #right-workspace {
+        overflow: visible !important;
+        padding: 0 !important;
+      }
+      #notebook-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        transform: none !important;
+        width: 100% !important;
+      }
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+  <!-- WELCOME NOTICE MODAL -->
+  <div id="welcome-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm">
+    <div class="modal-pop w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+      <!-- Grand Hero Banner -->
+      <div class="relative bg-gradient-to-br from-slate-900 via-blue-900 to-emerald-800 px-6 py-6 text-white">
+        <div class="flex items-start justify-between gap-4">
+          <div class="space-y-1.5">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[11px] font-semibold tracking-wide">
+              <span>🌿</span> NỀN TẢNG KỸ THUẬT MÔI TRƯỜNG &amp; THỦY LỰC
+            </div>
+            <h2 class="text-2xl font-extrabold tracking-tight">Chào mừng đến với Quần xã công nghệ</h2>
+            <p class="text-xs text-blue-100 leading-relaxed max-w-xl">
+              Không gian tính toán kỹ thuật sạch, không dữ liệu rác — tự động trình bày <b>cách làm từng bước (KaTeX)</b>, vẽ <b>sơ đồ kỹ thuật SVG</b>, đối chiếu chuẩn <b>TCVN / QCVN</b> và xuất bản báo cáo PNG / PDF.
+            </p>
+          </div>
+          <button id="btn-close-welcome-x" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm font-bold shrink-0 transition">✕</button>
+        </div>
+      </div>
+
+      <!-- Core Modules Overview -->
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 space-y-0.5">
+            <div class="font-bold text-sky-900">💧 Thủy lực Công trình &amp; Ống</div>
+            <p class="text-[11px] text-slate-600">Kênh hở 1–3 đoạn (<i>h</i><sub>k</sub>, <i>S</i><sub>c</sub>, <i>h</i><sub>0</sub>, nước nhảy, chuỗi đường mặt nước), ống tự chảy Manning, ống đẩy &amp; chọn bơm.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-0.5">
+            <div class="font-bold text-emerald-900">🌊 Công nghệ XL Nước thải &amp; Nước cấp</div>
+            <p class="text-[11px] text-slate-600">Bể Aerotank, Điều hòa, Lắng đợt II, Tạo bông – Lắng ngang, Bể lọc nhanh kèm bảng đối chiếu tiêu chuẩn.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-0.5">
+            <div class="font-bold text-amber-900">💨 Xử lý Khí thải &amp; Chất thải rắn</div>
+            <p class="text-[11px] text-slate-600">Cyclone lọc bụi, Tháp hấp thụ đệm khí độc (QCVN 19), tính diện tích bãi chôn lấp &amp; nước rỉ rác.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
+            <div class="font-bold text-slate-900">🏛 Kết cấu Tĩnh định &amp; Thành bể</div>
+            <p class="text-[11px] text-slate-600">Vẽ Dầm / Khung tĩnh định, giải phương pháp mặt cắt M/Q/N, quy đổi áp lực thủy tĩnh &amp; kiểm tra thành bể BTCT.</p>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+          <span>💡 <b>Mẹo nhập số nhanh:</b> gõ trực tiếp <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-800">2x10^3</code>, <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-800">2,5x10^-4</code>, <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-800">2e-3</code> hoặc <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-800">5‰</code>.</span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+            <input id="chk-hide-welcome" type="checkbox" class="rounded border-slate-300 text-blue-600" />
+            <span>Không tự động hiện lại thông báo này</span>
+          </label>
+          <button id="btn-start-welcome" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-700 hover:to-emerald-700 text-white text-xs font-bold shadow-md transition flex items-center gap-2">
+            <span>🚀</span> Bắt đầu làm việc
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP HEADER -->
+  <header class="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-emerald-600 text-white flex items-center justify-center shadow-sm">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m-7-4l7-9 7 9M4 17h16" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-bold text-slate-900 leading-tight">Quần xã công nghệ</h1>
+          <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Kỹ Thuật Môi Trường</span>
+        </div>
+        <p class="text-[11px] text-slate-500">Thủy lực • Xử lý Nước &amp; Khí thải • Tự động trình bày cách làm &amp; đối chiếu</p>
+      </div>
+    </div>
+
+    <div id="top-domain-tabs" class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 flex-wrap">
+      <button data-domain="hydraulics" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+        <span>💧</span> Thủy lực
+      </button>
+      <button data-domain="wastewater" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+        <span>🌊</span> Nước thải
+      </button>
+      <button data-domain="waterSupply" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+        <span>🚰</span> Nước cấp
+      </button>
+      <button data-domain="airSolid" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+        <span>💨</span> Khí &amp; CTR
+      </button>
+      <button data-domain="structure" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+        <span>🏛</span> Kết cấu
+      </button>
+    </div>
+  </header>
+
+  <!-- SUB TOOLBAR -->
+  <div id="sub-toolbar" class="bg-white border-b border-slate-200 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-10">
+    <div class="flex items-center gap-2 flex-wrap">
+      <div id="struct-submode-wrap" class="hidden items-center gap-1 bg-slate-100 p-0.5 rounded-md border border-slate-200">
+        <button id="mode-beam-btn" class="px-2 py-0.5 rounded text-[11px] font-semibold transition text-slate-600">📏 Hệ Dầm</button>
+        <button id="mode-frame-btn" class="px-2 py-0.5 rounded text-[11px] font-semibold transition bg-white text-blue-700 shadow-sm">🏛 Hệ Khung</button>
+      </div>
+
+      <button id="btn-clear-workspace" class="px-2.5 py-1 rounded-md bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 text-xs font-semibold transition">
+        🧹 Làm mới
+      </button>
+      <button id="btn-export-png-top" class="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+        <span>🖼</span> Xuất Ảnh PNG
+      </button>
+      <button id="btn-print-pdf" class="px-3 py-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold transition">
+        In / PDF
+      </button>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btn-toggle-env" class="hidden px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-semibold flex items-center gap-1 transition">
+        <span>🌿</span> Quy đổi tải &amp; Kiểm tra bể
+      </button>
+      <div class="flex items-center bg-white border border-slate-300 rounded-md text-xs overflow-hidden">
+        <button id="zoom-out" class="px-2 py-1 hover:bg-slate-100 font-bold text-slate-600">−</button>
+        <span id="zoom-label" class="px-2 py-1 font-semibold text-slate-700 border-x border-slate-200 min-w-[44px] text-center">100%</span>
+        <button id="zoom-in" class="px-2 py-1 hover:bg-slate-100 font-bold text-slate-600">+</button>
+      </div>
+      <button id="btn-download-svg" class="px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-300 text-xs font-semibold text-slate-700">
+        Tải SVG
+      </button>
+      <button id="btn-show-welcome" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+        ℹ Giới thiệu
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN SPLIT WORKSPACE -->
+  <div class="flex-1 flex overflow-hidden relative">
+    <aside id="left-sidebar" class="w-[325px] shrink-0 bg-slate-50 border-r border-slate-200 overflow-y-auto p-3 space-y-3"></aside>
+
+    <main id="right-workspace" class="flex-1 flex flex-col overflow-hidden bg-slate-100">
+      <div id="determinacy-banner" class="hidden mx-3 mt-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold"></div>
+
+      <div id="canvas-toolbar" class="hidden px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div id="canvas-hints" class="flex items-center gap-2 flex-wrap text-[11px]">
+          <span id="hint-node" class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-medium">
+            ● Click <b>Nút khung</b> → Gắn Gối / Ngàm / Khớp / Lực nút
+          </span>
+          <span id="hint-member" class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-medium">
+            ■ Click <b>Thanh khung</b> → Gắn Tải phân bố q / Chia thanh tại a
+          </span>
+        </div>
+        <input id="left-corner-input" type="text" placeholder="Tên góc trái (VD: Hình A)" class="text-xs border border-slate-300 rounded-md px-2 py-1 w-36 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500" />
+      </div>
+
+      <div class="flex-1 overflow-auto p-3 pb-6">
+        <div id="notebook-zoom-wrap" class="origin-top-left transition-transform duration-150">
+          <div id="notebook-sheet" class="notebook-grid border border-slate-300 rounded-xl shadow-sm p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 w-full">
+            <div id="notebook-left" class="lg:col-span-6 space-y-4"></div>
+            <div id="notebook-right" class="lg:col-span-6 space-y-4 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-3"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ENVIRONMENTAL ENGINEERING STRUCTURAL DRAWER -->
+    <div id="env-drawer" class="hidden absolute right-0 top-0 bottom-0 w-[400px] max-w-full bg-white border-l border-emerald-200 shadow-2xl z-30 flex flex-col">
+      <div class="px-4 py-3 bg-emerald-700 text-white flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-sm font-bold flex items-center gap-1.5"><span>🌿</span> Tiện ích Kết cấu Môi trường</h2>
+          <p class="text-[11px] text-emerald-100">Quy đổi áp lực nước, tải ống XLNT &amp; kiểm tra thành bể / giá đỡ</p>
+        </div>
+        <button id="btn-close-env" class="w-7 h-7 rounded-md bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center text-sm font-bold">✕</button>
+      </div>
+      <div id="env-drawer-body" class="flex-1 overflow-y-auto p-4 space-y-4 text-xs"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
