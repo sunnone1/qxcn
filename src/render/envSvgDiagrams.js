@@ -32,7 +32,7 @@ function dimLine(x1, y1, x2, y2, label, color = '#475569', textOffset = -6) {
 
 export function renderOpenChannelSvg(res) {
   const width = 560;
-  const height = 305;
+  const height = 314;
   const padL = 36;
   const padR = res.downstreamMode === 'river' ? 56 : 24;
   const plotW = width - padL - padR;
@@ -108,6 +108,11 @@ export function renderOpenChannelSvg(res) {
     const r = res.reaches[j];
     if (j > 0) {
       parts.push(`<line x1="${bedX[j].toFixed(1)}" y1="48" x2="${bedX[j].toFixed(1)}" y2="288" stroke="#94a3b8" stroke-width="1.3" />`);
+      const prevR = res.reaches[j - 1];
+      if (prevR.slopeType === 'S' && (r.slopeType === 'M' || r.slopeType === 'C') && prevR.h0Conj && r.h0) {
+        const cmpConj = prevR.h0Conj < r.h0 - 0.015 ? '<' : prevR.h0Conj > r.h0 + 0.015 ? '>' : '≈';
+        parts.push(`<text x="${bedX[j].toFixed(1)}" y="303" fill="#be123c" font-size="9.5" font-weight="700" text-anchor="middle">h₀${prevR.index}''=${fmtNum(prevR.h0Conj, 2)}m ${cmpConj} h₀${r.index}</text>`);
+      }
     }
     const k1 = getPt(j, 0, res.hk);
     const k2 = getPt(j, 1, res.hk);
@@ -190,7 +195,12 @@ export function renderOpenChannelSvg(res) {
         const pathPts = [];
         for (let k = 0; k <= samples; k++) {
           const u = k / samples;
-          const shape = seg.kind === 'uniform' ? u : Math.pow(u, 0.72);
+          const shape =
+            seg.kind === 'uniform'
+              ? u
+              : seg.kind === 'S₁'
+                ? u * u * (3 - 2 * u)
+                : Math.pow(u, 0.72);
           const hVal = seg.hStart + (seg.hEnd - seg.hStart) * shape;
           const pt = getPt(j, t0 + span * u, hVal);
           pathPts.push(pt);
