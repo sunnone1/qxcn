@@ -1,4 +1,4 @@
-import { fmtNum, fmtSciText, parseSmartNumber } from '../solver/math.js';
+import { fmtNum, fmtSciText } from '../solver/math.js';
 import { renderKaTeXHtml } from '../render/katexHelper.js';
 import { PIPE_ROUGHNESS, solveGravityPipe, solvePressurePump } from './hydraulics.js';
 import { solveOpenChannel } from './openChannel.js';
@@ -13,74 +13,18 @@ import {
 } from '../render/envSvgDiagrams.js';
 
 export const UNIT_GROUPS = {
-  flow_m3s: [
-    { key: 'm3s', label: 'm³/s', factor: 1 },
-    { key: 'Ls', label: 'L/s', factor: 0.001 },
-    { key: 'm3h', label: 'm³/h', factor: 1 / 3600 },
-    { key: 'm3day', label: 'm³/ng', factor: 1 / 86400 }
-  ],
-  flow_Ls: [
-    { key: 'Ls', label: 'L/s', factor: 1 },
-    { key: 'm3s', label: 'm³/s', factor: 1000 },
-    { key: 'm3h', label: 'm³/h', factor: 1000 / 3600 }
-  ],
-  flow_m3h: [
-    { key: 'm3h', label: 'm³/h', factor: 1 },
-    { key: 'm3s', label: 'm³/s', factor: 3600 },
-    { key: 'Ls', label: 'L/s', factor: 3.6 },
-    { key: 'm3min', label: 'm³/ph', factor: 60 }
-  ],
-  flow_m3day: [
-    { key: 'm3day', label: 'm³/ng', factor: 1 },
-    { key: 'm3h', label: 'm³/h', factor: 24 },
-    { key: 'Ls', label: 'L/s', factor: 86.4 }
-  ],
-  len_m: [
-    { key: 'm', label: 'm', factor: 1 },
-    { key: 'cm', label: 'cm', factor: 0.01 },
-    { key: 'mm', label: 'mm', factor: 0.001 }
-  ],
-  reach_len: [
-    { key: 'm', label: 'm', factor: 1 },
-    { key: 'km', label: 'km', factor: 1000 }
-  ],
-  diam_mm: [
-    { key: 'mm', label: 'mm', factor: 1 },
-    { key: 'cm', label: 'cm', factor: 10 },
-    { key: 'm', label: 'm', factor: 1000 }
-  ],
+  flow_m3s: [{ key: 'm3s', label: 'm³/s', factor: 1 }, { key: 'Ls', label: 'L/s', factor: 0.001 }],
   slope: [
     { key: 'raw', label: 'Hệ số', factor: 1 },
-    { key: 'e-3', label: '×10⁻³', factor: 1e-3 },
     { key: 'e-4', label: '×10⁻⁴', factor: 1e-4 },
-    { key: 'permille', label: '‰', factor: 1e-3 },
     { key: 'pct', label: '%', factor: 0.01 }
   ]
 };
 
-export const FIELD_UNIT_MAP = {
-  Q: 'flow_m3s',
-  b: 'len_m',
-  hc: 'len_m',
-  hTail: 'len_m',
-  L1: 'reach_len',
-  L2: 'reach_len',
-  L3: 'reach_len',
-  S01: 'slope',
-  S02: 'slope',
-  S03: 'slope',
-  i: 'slope',
-  Q_Ls: 'flow_Ls',
-  D_mm: 'diam_mm',
-  L_m: 'reach_len',
-  Q_m3h: 'flow_m3h',
-  Q_day: 'flow_m3day'
-};
-
 export function getUnitFactor(field, units = {}) {
-  const groupKey = FIELD_UNIT_MAP[field];
-  if (!groupKey) return 1;
-  const list = UNIT_GROUPS[groupKey];
+  const map = { Q: 'flow_m3s', S01: 'slope', S02: 'slope', S03: 'slope', i: 'slope' };
+  const list = UNIT_GROUPS[map[field]];
+  if (!list) return 1;
   const uKey = units[field] || list[0].key;
   return list.find((u) => u.key === uKey)?.factor ?? 1;
 }
@@ -89,13 +33,22 @@ export function createInitialEnvState() {
   return {
     hydraulics: {
       subMode: 'open_channel',
-      params: { reachCount: 2, upstreamMode: 'auto', hasGate: false, downstreamMode: 'uniform', reachMode1: 'long', reachMode2: 'long', reachMode3: 'long' },
-      units: {},
+      params: {
+        reachCount: 2,
+        upstreamMode: 'auto',
+        hasGate: false,
+        downstreamMode: 'uniform',
+        jumpScenario: 'auto',
+        varWidth: false,
+        reachMode1: 'long',
+        reachMode2: 'long',
+        reachMode3: 'long'
+      },
       rawInputs: {}
     },
-    wastewater: { subMode: 'aerotank', params: {}, units: {}, rawInputs: {} },
-    waterSupply: { subMode: 'rapid_filter', params: {}, units: {}, rawInputs: {} },
-    airSolid: { subMode: 'cyclone', params: {}, units: {}, rawInputs: {} }
+    wastewater: { subMode: 'aerotank', params: {}, rawInputs: {} },
+    waterSupply: { subMode: 'rapid_filter', params: {}, rawInputs: {} },
+    airSolid: { subMode: 'cyclone', params: {}, rawInputs: {} }
   };
 }
 
@@ -112,14 +65,16 @@ export function hasRequiredInputs(tab, subMode, p) {
   if (tab === 'hydraulics') {
     if (subMode === 'open_channel') {
       const rCnt = Math.max(1, Math.min(3, Math.round(Number(p.reachCount) || 2)));
-      if (!isPos(p.Q) || !isPos(p.b) || !isPos(p.n) || !isNum(p.S01)) return false;
+      const hasMainB = p.varWidth ? isPos(p.b1) : isPos(p.b);
+      if (!isPos(p.Q) || !hasMainB || !isPos(p.n) || !isNum(p.S01)) return false;
       if (rCnt >= 2 && !isNum(p.S02)) return false;
       if (rCnt >= 3 && !isNum(p.S03)) return false;
-      if ((p.upstreamMode === 'gate' || p.hasGate) && !isPos(p.hc)) return false;
-      if (p.downstreamMode === 'custom' && !isPos(p.hTail)) return false;
-      for (let i = 1; i <= rCnt; i++) {
-        if (p[`reachMode${i}`] === 'finite' && !isPos(p[`L${i}`])) return false;
+      if (p.varWidth) {
+        if (rCnt >= 2 && !isPos(p.b2)) return false;
+        if (rCnt >= 3 && !isPos(p.b3)) return false;
       }
+      if ((p.upstreamMode === 'gate' || p.upstreamMode === 'gate_B' || p.hasGate) && !isPos(p.hc)) return false;
+      if (p.downstreamMode === 'custom' && !isPos(p.hTail)) return false;
       return true;
     }
     if (subMode === 'gravity_pipe') return isPos(p.Q_Ls) && isPos(p.D_mm) && isPos(p.i);
@@ -164,51 +119,96 @@ export function solveActiveEnvTab(tab, envState) {
   return null;
 }
 
-function getDisplayValue(id, params, units = {}, rawInputs = {}) {
-  if (rawInputs[id] !== undefined && rawInputs[id] !== null) return rawInputs[id];
-  const v = params[id];
-  if (v === undefined || v === null || v === '') return '';
-  if (typeof v === 'number' && Number.isFinite(v)) {
-    const f = getUnitFactor(id, units);
-    const scaled = v / f;
-    return String(Number(scaled.toPrecision(7))).replace('.', ',');
+export function getFieldContextKind(field) {
+  if (['S01', 'S02', 'S03', 'i'].includes(field)) return 'slope';
+  if (['Q', 'Q_Ls', 'Q_m3h', 'Q_day'].includes(field)) return `flow:${field}`;
+  if (['b', 'b1', 'b2', 'b3', 'hc', 'hTail', 'L_m', 'D_mm'].includes(field)) return `len:${field}`;
+  return 'generic';
+}
+
+export function renderContextHelperHtml(field = 'S01') {
+  const kind = getFieldContextKind(field);
+  if (kind === 'slope') {
+    return `
+      <span class="text-[10.5px] font-semibold text-blue-800 shrink-0">Độ dốc:</span>
+      <div class="flex items-center gap-1 flex-wrap">
+        <button type="button" data-ctx-append="x10^-2" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-blue-200 text-[11px] font-mono font-bold text-slate-800">×10⁻²</button>
+        <button type="button" data-ctx-append="x10^-3" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-blue-200 text-[11px] font-mono font-bold text-slate-800">×10⁻³</button>
+        <button type="button" data-ctx-append="x10^-4" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-blue-200 text-[11px] font-mono font-bold text-slate-800">×10⁻⁴</button>
+        <button type="button" data-ctx-append="‰" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-blue-200 text-[11px] font-mono font-bold text-slate-800">‰</button>
+        <button type="button" data-ctx-append="%" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-blue-200 text-[11px] font-mono font-bold text-slate-800">%</button>
+      </div>`;
   }
-  return v;
+  if (kind.startsWith('flow:')) {
+    const fName = kind.split(':')[1];
+    const btns =
+      fName === 'Q'
+        ? [
+            ['Đổi L/s → m³/s', 0.001],
+            ['Đổi m³/h → m³/s', 1 / 3600]
+          ]
+        : fName === 'Q_Ls'
+          ? [['Đổi m³/s → L/s', 1000]]
+          : fName === 'Q_day'
+            ? [
+                ['m³/h → m³/ng', 24],
+                ['L/s → m³/ng', 86.4]
+              ]
+            : [
+                ['L/s → m³/h', 3.6],
+                ['m³/s → m³/h', 3600]
+              ];
+    return `
+      <span class="text-[10.5px] font-semibold text-emerald-800 shrink-0">Đổi nhanh:</span>
+      <div class="flex items-center gap-1 flex-wrap">
+        ${btns.map(([lbl, mul]) => `<button type="button" data-ctx-scale="${mul}" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-emerald-100 border border-emerald-200 text-[11px] font-semibold text-emerald-900">${lbl}</button>`).join('')}
+        <button type="button" data-ctx-append="x10^3" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-slate-200 text-[11px] font-mono font-bold text-slate-700">×10³</button>
+      </div>`;
+  }
+  if (kind.startsWith('len:')) {
+    const fName = kind.split(':')[1];
+    const btns =
+      fName === 'D_mm'
+        ? [
+            ['cm → mm', 10],
+            ['m → mm', 1000]
+          ]
+        : fName === 'L_m'
+          ? [['km → m', 1000]]
+          : [
+              ['cm → m', 0.01],
+              ['mm → m', 0.001]
+            ];
+    return `
+      <span class="text-[10.5px] font-semibold text-slate-700 shrink-0">Đổi nhanh:</span>
+      <div class="flex items-center gap-1 flex-wrap">
+        ${btns.map(([lbl, mul]) => `<button type="button" data-ctx-scale="${mul}" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-slate-200 text-[11px] font-semibold text-slate-800">${lbl}</button>`).join('')}
+      </div>`;
+  }
+  return `
+    <span class="text-[10.5px] text-slate-500 shrink-0">Nhập nhanh:</span>
+    <div class="flex items-center gap-1 flex-wrap">
+      <button type="button" data-ctx-append="x10^" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-slate-200 text-[11px] font-mono font-bold text-slate-700">×10^</button>
+      <button type="button" data-ctx-append="x10^-" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-slate-200 text-[11px] font-mono font-bold text-slate-700">×10⁻</button>
+      <button type="button" data-ctx-append="e-" class="ctx-helper-btn px-2 py-1 rounded bg-white hover:bg-blue-100 border border-slate-200 text-[11px] font-mono font-bold text-slate-700">e-</button>
+    </div>`;
 }
 
 function fieldInput(id, label, curState, placeholder = 'Nhập số...') {
   const params = curState.params || {};
-  const units = curState.units || {};
   const rawInputs = curState.rawInputs || {};
-  const dispVal = getDisplayValue(id, params, units, rawInputs);
-  const groupKey = FIELD_UNIT_MAP[id];
-
-  if (!groupKey) {
-    return `
-      <div>
-        <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">${label}</label>
-        <input data-env-field="${id}" type="text" inputmode="text" value="${dispVal}" placeholder="${placeholder}"
-          class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 sm:py-1.5 bg-white font-medium placeholder:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500" />
-      </div>
-    `;
-  }
-
-  const list = UNIT_GROUPS[groupKey];
-  const selUnit = units[id] || list[0].key;
+  const raw = rawInputs[id];
+  const dispVal = raw !== undefined && raw !== null ? raw : params[id] !== undefined && params[id] !== null && params[id] !== '' ? params[id] : '';
   return `
     <div>
       <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">${label}</label>
-      <div class="flex rounded-lg border border-slate-300 bg-white overflow-hidden focus-within:ring-1 focus-within:ring-blue-500">
-        <input data-env-field="${id}" type="text" inputmode="text" value="${dispVal}" placeholder="${placeholder}"
-          class="env-field-input w-full min-w-0 text-xs px-2 py-2 sm:py-1.5 bg-transparent font-medium placeholder:text-slate-300 focus:outline-none" />
-        <select data-unit-field="${id}" aria-label="Đơn vị ${id}"
-          class="env-unit-select shrink-0 text-[11px] font-semibold bg-slate-50 border-l border-slate-200 px-1.5 py-1 text-slate-700 focus:outline-none cursor-pointer">
-          ${list.map((u) => `<option value="${u.key}" ${u.key === selUnit ? 'selected' : ''}>${u.label}</option>`).join('')}
-        </select>
-      </div>
+      <input data-env-field="${id}" type="text" inputmode="text" value="${dispVal}" placeholder="${placeholder}"
+        class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 sm:py-1.5 bg-white font-medium placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500" />
     </div>
   `;
 }
+
+const REACH_LABELS = ['AB', 'BC', 'CD'];
 
 export function renderEnvSidebarHtml(tab, envState, res) {
   const cur = envState[tab];
@@ -216,6 +216,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
 
   let subButtons = [];
   let fieldsHtml = '';
+  let defaultCtxField = 'S01';
 
   if (tab === 'hydraulics') {
     subButtons = [
@@ -226,24 +227,29 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     if (cur.subMode === 'open_channel') {
       const rCnt = Math.max(1, Math.min(3, Math.round(Number(p.reachCount) || 2)));
       const upMode = p.upstreamMode || (p.hasGate ? 'gate' : 'auto');
-      const reachRowsHtml = [1, 2, 3]
+      const varWidth = Boolean(p.varWidth);
+      const jumpScenario = p.jumpScenario || 'auto';
+
+      const reachCardsHtml = [1, 2, 3]
         .slice(0, rCnt)
         .map((idx) => {
-          const rMode = p[`reachMode${idx}`] || 'long';
+          const rName = REACH_LABELS[idx - 1];
+          const rMode = p[`reachMode${idx}`] === 'short' || p[`reachMode${idx}`] === 'finite' ? 'short' : 'long';
           const slopePh = idx === 1 ? '2x10^-2' : idx === 2 ? '4x10^-3' : '2,5x10^-4';
           return `
-            <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-1.5">
-              <div class="text-[10.5px] font-bold text-slate-700">Đoạn ${idx}</div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
-                ${fieldInput(`S0${idx}`, `Độ dốc đáy S₀${idx}`, cur, slopePh)}
-                <div>
-                  <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Chiều dài đoạn ${idx}</label>
-                  <select data-env-field="reachMode${idx}" data-rerender-sidebar="true" class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-2 py-2 sm:py-1.5 bg-white font-medium">
-                    <option value="long" ${rMode === 'long' ? 'selected' : ''}>Rất dài (đạt chảy đều đđ)</option>
-                    <option value="finite" ${rMode === 'finite' ? 'selected' : ''}>Hữu hạn (nhập chiều dài L${idx})</option>
-                  </select>
+            <div class="rounded-lg border border-slate-200 bg-slate-50/75 p-2 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold text-slate-800">Đoạn ${rName}</span>
+                <div class="flex rounded-md border border-slate-200 bg-white p-0.5 text-[10.5px] font-semibold">
+                  <button type="button" data-reach-idx="${idx}" data-reach-mode="long"
+                    class="reach-len-btn px-2 py-0.5 rounded transition ${rMode === 'long' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Rất dài</button>
+                  <button type="button" data-reach-idx="${idx}" data-reach-mode="short"
+                    class="reach-len-btn px-2 py-0.5 rounded transition ${rMode === 'short' ? 'bg-amber-500 text-white' : 'text-slate-600 hover:bg-slate-100'}">Ngắn / Hữu hạn</button>
                 </div>
-                ${rMode === 'finite' ? fieldInput(`L${idx}`, `Chiều dài L${idx}`, cur, 'VD: 80') : ''}
+              </div>
+              <div class="grid ${varWidth ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5">
+                ${fieldInput(`S0${idx}`, `Độ dốc đáy S₀${idx}`, cur, slopePh)}
+                ${varWidth ? fieldInput(`b${idx}`, `Bề rộng b${idx} (m)`, cur, 'VD: 1') : ''}
               </div>
             </div>
           `;
@@ -253,71 +259,95 @@ export function renderEnvSidebarHtml(tab, envState, res) {
       fieldsHtml = `
         <div class="space-y-2.5">
           <div class="grid grid-cols-2 gap-2">
-            ${fieldInput('Q', 'Lưu lượng Q', cur, 'VD: 36')}
-            ${fieldInput('b', 'Bề rộng đáy b', cur, 'VD: 6')}
+            ${fieldInput('Q', 'Lưu lượng Q (m³/s)', cur, 'VD: 36')}
+            ${varWidth ? '' : fieldInput('b', 'Bề rộng đáy b (m)', cur, 'VD: 6')}
             ${fieldInput('m', 'Hệ số mái m (0 = HCN)', cur, '0 (HCN)')}
             ${fieldInput('n', 'Hệ số nhám n', cur, 'VD: 0,021')}
           </div>
+
+          <label class="flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer select-none">
+            <input data-env-field="varWidth" data-rerender-sidebar="true" type="checkbox" ${varWidth ? 'checked' : ''} class="env-field-input rounded border-slate-300 text-blue-600" />
+            <span>Bề rộng b thay đổi theo đoạn (thu hẹp / mở rộng)</span>
+          </label>
 
           <div class="pt-1 border-t border-slate-100 space-y-2">
             <div>
               <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Số đoạn kênh nối tiếp</label>
               <select data-env-field="reachCount" data-rerender-sidebar="true" class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-2 py-2 sm:py-1.5 bg-white font-semibold">
-                <option value="1" ${rCnt === 1 ? 'selected' : ''}>1 đoạn kênh (S₀₁)</option>
-                <option value="2" ${rCnt === 2 ? 'selected' : ''}>2 đoạn kênh (S₀₁ → S₀₂)</option>
-                <option value="3" ${rCnt === 3 ? 'selected' : ''}>3 đoạn kênh (S₀₁ → S₀₂ → S₀₃)</option>
+                <option value="1" ${rCnt === 1 ? 'selected' : ''}>1 đoạn (AB)</option>
+                <option value="2" ${rCnt === 2 ? 'selected' : ''}>2 đoạn (AB → BC)</option>
+                <option value="3" ${rCnt === 3 ? 'selected' : ''}>3 đoạn (AB → BC → CD)</option>
               </select>
             </div>
-            <div class="space-y-2">${reachRowsHtml}</div>
+            <div class="space-y-2">${reachCardsHtml}</div>
           </div>
 
           <div class="pt-1 border-t border-slate-100 space-y-2">
             <div>
-              <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Điều kiện đầu kênh (Thượng lưu)</label>
+              <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Điều kiện đầu kênh / Cửa cống</label>
               <select data-env-field="upstreamMode" data-rerender-sidebar="true" class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-2 py-2 sm:py-1.5 bg-white font-medium">
                 <option value="auto" ${upMode === 'auto' ? 'selected' : ''}>Tự nhiên từ thượng lưu (đđ₁)</option>
-                <option value="reservoir" ${upMode === 'reservoir' ? 'selected' : ''}>Từ hồ / đập tràn (qua hk)</option>
-                <option value="gate" ${upMode === 'gate' ? 'selected' : ''}>Sau cửa cống (nhập hc)</option>
+                <option value="reservoir" ${upMode === 'reservoir' ? 'selected' : ''}>Từ hồ / đập tràn tại A (qua hk)</option>
+                <option value="gate" ${upMode === 'gate' ? 'selected' : ''}>Cửa cống tại A (nhập hc)</option>
+                ${rCnt >= 2 ? `<option value="gate_B" ${upMode === 'gate_B' ? 'selected' : ''}>Cửa cống tại B (nhập hc)</option>` : ''}
               </select>
             </div>
-            ${upMode === 'gate' ? fieldInput('hc', 'Độ sâu co hẹp hc', cur, 'VD: 0,4') : ''}
+            ${upMode === 'gate' || upMode === 'gate_B' ? fieldInput('hc', 'Độ sâu co hẹp hc (m)', cur, 'VD: 0,4') : ''}
 
             <div>
-              <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Điều kiện cuối kênh (Hạ lưu)</label>
+              <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Điều kiện cuối kênh</label>
               <select data-env-field="downstreamMode" data-rerender-sidebar="true" class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-2 py-2 sm:py-1.5 bg-white font-medium">
                 <option value="uniform" ${!p.downstreamMode || p.downstreamMode === 'uniform' ? 'selected' : ''}>Chảy đều đến cuối đoạn (đđ)</option>
                 <option value="river" ${p.downstreamMode === 'river' ? 'selected' : ''}>Đổ ra sông / Cửa xả thấp (M₂)</option>
                 <option value="custom" ${p.downstreamMode === 'custom' ? 'selected' : ''}>Mực nước hạ lưu khống chế (h_hl)</option>
               </select>
             </div>
-            ${p.downstreamMode === 'custom' ? fieldInput('hTail', 'Độ sâu hạ lưu h_hl', cur, 'VD: 2,0') : ''}
+            ${p.downstreamMode === 'custom' ? fieldInput('hTail', 'Độ sâu hạ lưu h_hl (m)', cur, 'VD: 2,0') : ''}
+
+            ${
+              rCnt >= 2
+                ? `<div>
+                    <label class="block text-[10.5px] font-medium text-blue-800 mb-0.5">Tùy biến vị trí bước nhảy (Câu 2)</label>
+                    <select data-env-field="jumpScenario" class="env-field-input w-full text-xs border border-blue-200 rounded-lg px-2 py-2 sm:py-1.5 bg-blue-50/50 font-semibold text-blue-950">
+                      <option value="auto" ${jumpScenario === 'auto' ? 'selected' : ''}>Tự động theo số liệu (h'' vs h₀)</option>
+                      <option value="jump_before" ${jumpScenario === 'jump_before' ? 'selected' : ''}>Vẽ bước nhảy trên AB (+ S₁)</option>
+                      <option value="jump_at_break" ${jumpScenario === 'jump_at_break' ? 'selected' : ''}>Vẽ bước nhảy ngay tại B</option>
+                      <option value="jump_after" ${jumpScenario === 'jump_after' ? 'selected' : ''}>Vẽ bước nhảy trên BC (M₃ → nhảy)</option>
+                      <option value="pass_through" ${jumpScenario === 'pass_through' ? 'selected' : ''}>BC ngắn — chảy xiết xuyên qua</option>
+                    </select>
+                  </div>`
+                : ''
+            }
           </div>
         </div>`;
     } else if (cur.subMode === 'gravity_pipe') {
+      defaultCtxField = 'i';
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_Ls', 'Lưu lượng Q', cur, 'VD: 45')}
-          ${fieldInput('D_mm', 'Đường kính D', cur, 'VD: 300')}
+          ${fieldInput('Q_Ls', 'Lưu lượng Q (L/s)', cur, 'VD: 45')}
+          ${fieldInput('D_mm', 'Đường kính D (mm)', cur, 'VD: 300')}
           ${fieldInput('i', 'Độ dốc thủy lực i', cur, 'VD: 5‰')}
           <div>
             <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Vật liệu / Độ nhám n</label>
             <select data-env-field="materialId" class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-1.5 py-2 sm:py-1.5 bg-white">
-              ${PIPE_ROUGHNESS.map((m) => `<option value="${m.id}" ${m.id === p.materialId ? 'selected' : ''}>${m.name.split('(')[0].trim()} (n=${fmtNum(m.n, 3)})</option>`).join('')}
+              ${PIPE_ROUGHNESS.map((mat) => `<option value="${mat.id}" ${mat.id === p.materialId ? 'selected' : ''}>${mat.name.split('(')[0].trim()} (n=${fmtNum(mat.n, 3)})</option>`).join('')}
             </select>
           </div>
         </div>`;
     } else {
+      defaultCtxField = 'Q_m3h';
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_m3h', 'Lưu lượng bơm Q', cur, 'VD: 120')}
-          ${fieldInput('D_mm', 'Đường kính D', cur, 'VD: 200')}
-          ${fieldInput('L_m', 'Chiều dài ống L', cur, 'VD: 250')}
+          ${fieldInput('Q_m3h', 'Lưu lượng bơm Q (m³/h)', cur, 'VD: 120')}
+          ${fieldInput('D_mm', 'Đường kính D (mm)', cur, 'VD: 200')}
+          ${fieldInput('L_m', 'Chiều dài ống L (m)', cur, 'VD: 250')}
           ${fieldInput('H_geo', 'Chênh cao Hhh (m)', cur, 'VD: 12')}
           ${fieldInput('sumZeta', 'Tổng tổn thất cục bộ ∑ζ', cur, 'VD: 6,5')}
           ${fieldInput('eta', 'Hiệu suất bơm η', cur, 'VD: 0,75')}
         </div>`;
     }
   } else if (tab === 'wastewater') {
+    defaultCtxField = 'Q_day';
     subButtons = [
       { id: 'aerotank', label: 'Bể Aerotank' },
       { id: 'equalization', label: 'Bể Điều Hòa' },
@@ -326,7 +356,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     if (cur.subMode === 'aerotank') {
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_day', 'Lưu lượng Q', cur, 'VD: 1200')}
+          ${fieldInput('Q_day', 'Lưu lượng Q (m³/ngđ)', cur, 'VD: 1200')}
           ${fieldInput('N', 'Số đơn nguyên bể N', cur, 'VD: 2')}
           ${fieldInput('S0', 'BOD₅ vào S₀ (mg/L)', cur, 'VD: 260')}
           ${fieldInput('Se', 'BOD₅ ra Se (mg/L)', cur, 'VD: 20')}
@@ -346,7 +376,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     } else if (cur.subMode === 'equalization') {
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_day', 'Lưu lượng Q', cur, 'VD: 1200')}
+          ${fieldInput('Q_day', 'Lưu lượng Q (m³/ngđ)', cur, 'VD: 1200')}
           ${fieldInput('HRT_h', 'Thời gian lưu HRT (h)', cur, 'VD: 5')}
           ${fieldInput('H_hx', 'Chiều sâu Hhx (m)', cur, 'VD: 3,5')}
           ${fieldInput('N', 'Số bể N', cur, 'VD: 1')}
@@ -356,7 +386,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     } else {
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_day', 'Lưu lượng Q', cur, 'VD: 1200')}
+          ${fieldInput('Q_day', 'Lưu lượng Q (m³/ngđ)', cur, 'VD: 1200')}
           ${fieldInput('Kh', 'Hệ số Kh', cur, 'VD: 1,4')}
           ${fieldInput('q0', 'Tải bề mặt q₀ (m³/m²·ng)', cur, 'VD: 20')}
           ${fieldInput('N', 'Số bể tròn N', cur, 'VD: 2')}
@@ -365,6 +395,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
         </div>`;
     }
   } else if (tab === 'waterSupply') {
+    defaultCtxField = 'Q_day';
     subButtons = [
       { id: 'rapid_filter', label: 'Bể Lọc Nhanh' },
       { id: 'coag_sed', label: 'Tạo Bông & Lắng' }
@@ -372,7 +403,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     if (cur.subMode === 'rapid_filter') {
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_day', 'Công suất Q', cur, 'VD: 5000')}
+          ${fieldInput('Q_day', 'Công suất Q (m³/ngđ)', cur, 'VD: 5000')}
           ${fieldInput('v_filt', 'Tốc độ lọc (m/h)', cur, 'VD: 8')}
           ${fieldInput('N', 'Số bể lọc N (≥ 2)', cur, 'VD: 4')}
           ${fieldInput('h_sand', 'Chiều dày cát (m)', cur, 'VD: 0,8')}
@@ -382,7 +413,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     } else {
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_day', 'Công suất Q', cur, 'VD: 5000')}
+          ${fieldInput('Q_day', 'Công suất Q (m³/ngđ)', cur, 'VD: 5000')}
           ${fieldInput('N', 'Số ngăn lắng N', cur, 'VD: 2')}
           ${fieldInput('t_floc_min', 'T.gian tạo bông (phút)', cur, 'VD: 20')}
           ${fieldInput('G_floc', 'Gradient G (s⁻¹)', cur, 'VD: 40')}
@@ -391,6 +422,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
         </div>`;
     }
   } else {
+    defaultCtxField = 'Q_m3h';
     subButtons = [
       { id: 'cyclone', label: 'Cyclone Bụi' },
       { id: 'absorber', label: 'Tháp Hấp Thụ' },
@@ -399,7 +431,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     if (cur.subMode === 'cyclone') {
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_m3h', 'Lưu lượng khí Q', cur, 'VD: 5400')}
+          ${fieldInput('Q_m3h', 'Lưu lượng khí Q (m³/h)', cur, 'VD: 5400')}
           ${fieldInput('T_C', 'Nhiệt độ khí (°C)', cur, 'VD: 80')}
           ${fieldInput('vIn', 'Vận tốc cửa vào (m/s)', cur, 'VD: 16')}
           ${fieldInput('rhoP', 'Tỷ trọng bụi (kg/m³)', cur, 'VD: 2200')}
@@ -414,7 +446,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     } else if (cur.subMode === 'absorber') {
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
-          ${fieldInput('Q_m3h', 'Lưu lượng khí Q', cur, 'VD: 6000')}
+          ${fieldInput('Q_m3h', 'Lưu lượng khí Q (m³/h)', cur, 'VD: 6000')}
           ${fieldInput('w_gas', 'Vận tốc khí tháp (m/s)', cur, 'VD: 1,1')}
           ${fieldInput('C_in', 'Nồng độ vào (mg/Nm³)', cur, 'VD: 1200')}
           ${fieldInput('C_out', 'Nồng độ ra (mg/Nm³)', cur, 'VD: 150')}
@@ -442,7 +474,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
           <span class="text-xs font-bold text-slate-700">3. TRẠNG THÁI</span>
           <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600">CHỜ NHẬP SỐ LIỆU</span>
         </div>
-        <p class="text-[11px] text-slate-500">Chọn đơn vị trực tiếp bên cạnh ô nhập (m³/s, L/s, ×10⁻³, ×10⁻⁴, ‰...) để khỏi phải tự đổi.</p>
+        <p class="text-[11px] text-slate-500">Chạm vào bất kỳ ô nào để dùng thanh chuyển đổi đơn vị / số mũ nhanh ngay bên dưới.</p>
       </div>`;
   } else {
     const passCount = res.checks.filter((c) => c.pass).length;
@@ -450,30 +482,19 @@ export function renderEnvSidebarHtml(tab, envState, res) {
     statusCard = `
       <div class="rounded-xl border p-3 space-y-1.5 ${res.allPass ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'}">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold ${res.allPass ? 'text-emerald-900' : 'text-amber-900'}">3. TRẠNG THÁI ĐỐI CHIẾU</span>
+          <span class="text-xs font-bold ${res.allPass ? 'text-emerald-900' : 'text-amber-900'}">3. KẾT QUẢ GIẢI &amp; ĐỐI CHIẾU</span>
           <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${res.allPass ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
             ${res.allPass ? `✓ ĐẠT ${passCount}/${totalChecks}` : `⚠ ${passCount}/${totalChecks} ĐẠT`}
           </span>
         </div>
         <p class="text-[11px] ${res.allPass ? 'text-emerald-800' : 'text-amber-900'}">
-          ${res.allPass ? 'Tất cả thông số đều nằm trong ngưỡng tiêu chuẩn TCVN / QCVN.' : 'Có thông số vượt ngưỡng chuẩn — xem bảng đối chiếu chi tiết bên phải để điều chỉnh.'}
+          ${res.allPass ? 'Đã giải xong — xem sơ đồ & trình bày từng bước.' : 'Đã giải xong — có lưu ý về bước nhảy / tiêu chuẩn cần xem chi tiết.'}
         </p>
+        <button type="button" id="btn-sidebar-view-result" class="lg:hidden w-full py-2 rounded-lg bg-blue-600 text-white text-xs font-bold shadow-sm">
+          📐 Mở Hình vẽ &amp; Bài giải chi tiết →
+        </button>
       </div>`;
   }
-
-  // Mobile/touch friendly quick scientific symbol inserter
-  const quickKeyBar = `
-    <div class="pt-1 border-t border-slate-100 flex items-center justify-between gap-1 flex-wrap">
-      <span class="text-[10px] text-slate-400">Phím tắt số mũ:</span>
-      <div class="flex items-center gap-1">
-        ${['x10^-', 'x10^', 'e-', '‰', '%']
-          .map(
-            (tok) =>
-              `<button type="button" data-quick-token="${tok}" class="quick-tok-btn px-2 py-1 rounded bg-slate-100 hover:bg-blue-100 active:bg-blue-200 text-slate-700 font-mono text-[11px] font-semibold border border-slate-200">${tok}</button>`
-          )
-          .join('')}
-      </div>
-    </div>`;
 
   return `
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-2.5">
@@ -491,11 +512,13 @@ export function renderEnvSidebarHtml(tab, envState, res) {
 
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-2.5">
       <div class="flex items-center justify-between gap-1">
-        <span class="text-[11px] font-bold uppercase tracking-wide text-slate-700">2. THÔNG SỐ ĐẦU VÀO</span>
-        <span class="text-[10px] text-slate-400">Tự quy đổi đơn vị</span>
+        <span class="text-[11px] font-bold uppercase tracking-wide text-slate-700">2. THÔNG SỐ ĐỀ BÀI</span>
+        <span class="text-[10px] text-slate-400">Hỗ trợ: 2x10^3, 5‰, 2%</span>
       </div>
       ${fieldsHtml}
-      ${quickKeyBar}
+      <div id="env-context-helper" class="rounded-lg bg-blue-50/70 border border-blue-200/80 px-2.5 py-1.5 flex items-center justify-between gap-2 flex-wrap">
+        ${renderContextHelperHtml(defaultCtxField)}
+      </div>
     </div>
 
     ${statusCard}
@@ -506,19 +529,21 @@ function buildSummarySpecs(tab, res) {
   if (tab === 'hydraulics') {
     if (res.subMode === 'open_channel') {
       const h0Str = res.reaches
-        .map((r) => `h₀${r.index}=${r.h0 !== null ? fmtNum(r.h0, 3) + 'm' : '—'} (${r.slopeType}${r.isFinite ? `, ${fmtNum(r.lengthM, 0)}m` : ''})`)
+        .map((r) => `h₀${r.index}=${r.h0 !== null ? fmtNum(r.h0, 3) + 'm' : '—'} (${r.name}, ${r.slopeType})`)
         .join(' • ');
       const upDesc =
         res.upstreamMode === 'gate'
-          ? `Cửa cống hc=${fmtNum(res.hc, 2)}m → hc''=${fmtNum(res.hcConj, 3)}m`
-          : res.upstreamMode === 'reservoir'
-            ? 'Từ hồ / đập tràn (qua hk)'
-            : 'Chảy tự nhiên từ thượng lưu';
+          ? `Cửa cống tại A (hc=${fmtNum(res.hc, 2)}m → hc''=${fmtNum(res.hcConj, 3)}m)`
+          : res.upstreamMode === 'gate_B'
+            ? `Cửa cống tại B (hc=${fmtNum(res.hc, 2)}m → hc''=${fmtNum(res.hcConj, 3)}m)`
+            : res.upstreamMode === 'reservoir'
+              ? 'Từ hồ / đập tràn tại A (qua hk)'
+              : 'Chảy tự nhiên từ thượng lưu';
       return [
-        ['Độ sâu phân giới hk', `${fmtNum(res.hk, 3)} m (vk = ${fmtNum(res.vk, 2)} m/s)`],
-        ['Độ dốc phân giới Sc', `${fmtSciText(res.Sk, 2, 0.1)} (${fmtNum(res.Sk * 1000, 2)}‰)`],
+        ['Độ sâu phân giới hk', res.hasVarWidth ? res.reaches.map((r) => `${r.name}: ${fmtNum(r.hk, 3)}m`).join(' • ') : `${fmtNum(res.hk, 3)} m (vk = ${fmtNum(res.vk, 2)} m/s)`],
+        ['Độ dốc phân giới Sc', res.hasVarWidth ? res.reaches.map((r) => `${r.name}: ${fmtSciText(r.Sk, 2, 0.1)}`).join(' • ') : `${fmtSciText(res.Sk, 2, 0.1)} (${fmtNum(res.Sk * 1000, 2)}‰)`],
         ['Độ sâu đều từng đoạn', h0Str],
-        ['Đầu kênh (Thượng lưu)', upDesc]
+        ['Điều kiện đầu kênh', upDesc]
       ];
     }
     if (res.subMode === 'gravity_pipe') {

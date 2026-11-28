@@ -162,10 +162,6 @@
     </div>
 
     <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-      <div class="flex lg:hidden items-center gap-1">
-        <button id="btn-jump-inputs" class="px-2 py-1 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">📝 Nhập số</button>
-        <button id="btn-jump-result" class="px-2 py-1 rounded-md bg-sky-600 text-white text-[11px] font-bold">📐 Xem giải</button>
-      </div>
       <button id="btn-toggle-env" class="hidden px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-semibold flex items-center gap-1 transition">
         <span>🌿</span> Quy đổi tải &amp; Kiểm tra bể
       </button>
@@ -183,11 +179,11 @@
     </div>
   </div>
 
-  <!-- MAIN SPLIT WORKSPACE (Stacks cleanly on mobile, side-by-side on desktop) -->
-  <div class="flex-1 flex flex-col lg:flex-row lg:overflow-hidden relative">
+  <!-- MAIN SPLIT WORKSPACE (2 clean full-screen tabs on mobile, side-by-side on desktop) -->
+  <div class="flex-1 flex flex-col lg:flex-row lg:overflow-hidden relative pb-14 lg:pb-0">
     <aside id="left-sidebar" class="w-full lg:w-[345px] shrink-0 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 lg:overflow-y-auto p-3 space-y-3"></aside>
 
-    <main id="right-workspace" class="flex-1 flex flex-col lg:overflow-hidden bg-slate-100">
+    <main id="right-workspace" class="hidden lg:flex flex-1 flex-col lg:overflow-hidden bg-slate-100">
       <div id="determinacy-banner" class="hidden mx-3 mt-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold"></div>
 
       <div id="canvas-toolbar" class="hidden px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -224,6 +220,17 @@
       <div id="env-drawer-body" class="flex-1 overflow-y-auto p-4 space-y-4 text-xs"></div>
     </div>
   </div>
+
+  <!-- MOBILE BOTTOM TAB BAR (< lg only) -->
+  <nav id="mobile-tab-bar" class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]">
+    <button type="button" id="mobile-tab-input" class="py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-1.5 bg-blue-50 text-blue-700 border-t-2 border-blue-600">
+      <span>📝</span> Nhập đề bài
+    </button>
+    <button type="button" id="mobile-tab-result" class="py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 text-slate-600 border-t-2 border-transparent">
+      <span>📐</span> Hình &amp; Bài giải
+      <span id="mobile-result-badge" class="hidden px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-bold">Mới</span>
+    </button>
+  </nav>
 
   <script type="module" src="./src/app.js"></script>
 </body>

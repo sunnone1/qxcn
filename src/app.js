@@ -16,7 +16,7 @@ import {
 } from './env/envTools.js';
 import {
   createInitialEnvState,
-  getUnitFactor,
+  renderContextHelperHtml,
   renderEnvNotebookColumns,
   renderEnvSidebarHtml,
   solveActiveEnvTab
@@ -1729,12 +1729,51 @@ function downloadSchemeSvg() {
 }
 
 let lastFocusedEnvInput = null;
+let mobileTab = 'input'; // 'input' | 'result' on screens < lg
+
+function setMobileTab(tab) {
+  mobileTab = tab;
+  const sidebar = document.getElementById('left-sidebar');
+  const workspace = document.getElementById('right-workspace');
+  const btnIn = document.getElementById('mobile-tab-input');
+  const btnRes = document.getElementById('mobile-tab-result');
+  if (sidebar && workspace) {
+    if (tab === 'result') {
+      sidebar.classList.add('hidden', 'lg:block');
+      workspace.classList.remove('hidden');
+      workspace.classList.add('flex');
+    } else {
+      sidebar.classList.remove('hidden');
+      workspace.classList.add('hidden', 'lg:flex');
+      workspace.classList.remove('flex');
+    }
+  }
+  if (btnIn && btnRes) {
+    btnIn.className =
+      tab === 'input'
+        ? 'py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-1.5 bg-blue-50 text-blue-700 border-t-2 border-blue-600'
+        : 'py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 text-slate-600 border-t-2 border-transparent';
+    btnRes.className =
+      tab === 'result'
+        ? 'py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-1.5 bg-blue-50 text-blue-700 border-t-2 border-blue-600'
+        : 'py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 text-slate-600 border-t-2 border-transparent';
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function updateMobileResultBadge(hasResult) {
+  const badge = document.getElementById('mobile-result-badge');
+  if (!badge) return;
+  if (hasResult) badge.classList.remove('hidden');
+  else badge.classList.add('hidden');
+}
 
 function refreshEnvOutputOnly() {
   const res = solveActiveEnvTab(state.domain, state.envModules);
   const { leftHtml, rightHtml } = renderEnvNotebookColumns(state.domain, res);
   document.getElementById('notebook-left').innerHTML = leftHtml;
   document.getElementById('notebook-right').innerHTML = rightHtml;
+  updateMobileResultBadge(Boolean(res));
   const statusBox = document.querySelector('#left-sidebar > div:last-child');
   if (statusBox) {
     if (!res) {
@@ -1744,23 +1783,66 @@ function refreshEnvOutputOnly() {
           <span class="text-xs font-bold text-slate-700">3. TRẠNG THÁI</span>
           <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600">CHỜ NHẬP SỐ LIỆU</span>
         </div>
-        <p class="text-[11px] text-slate-500">Chọn đơn vị trực tiếp bên cạnh ô nhập (m³/s, L/s, ×10⁻³, ×10⁻⁴, ‰...) để khỏi phải tự đổi.</p>`;
+        <p class="text-[11px] text-slate-500">Chạm vào bất kỳ ô nào để dùng thanh chuyển đổi đơn vị / số mũ nhanh ngay bên dưới.</p>`;
     } else {
       const passCount = res.checks.filter((c) => c.pass).length;
       const totalChecks = res.checks.length;
       statusBox.className = `rounded-xl border p-3 space-y-1.5 ${res.allPass ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'}`;
       statusBox.innerHTML = `
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold ${res.allPass ? 'text-emerald-900' : 'text-amber-900'}">3. TRẠNG THÁI ĐỐI CHIẾU</span>
+          <span class="text-xs font-bold ${res.allPass ? 'text-emerald-900' : 'text-amber-900'}">3. KẾT QUẢ GIẢI &amp; ĐỐI CHIẾU</span>
           <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${res.allPass ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
             ${res.allPass ? `✓ ĐẠT ${passCount}/${totalChecks}` : `⚠ ${passCount}/${totalChecks} ĐẠT`}
           </span>
         </div>
         <p class="text-[11px] ${res.allPass ? 'text-emerald-800' : 'text-amber-900'}">
-          ${res.allPass ? 'Tất cả thông số đều nằm trong ngưỡng tiêu chuẩn TCVN / QCVN.' : 'Có thông số vượt ngưỡng chuẩn — xem bảng đối chiếu chi tiết bên phải để điều chỉnh.'}
-        </p>`;
+          ${res.allPass ? 'Đã giải xong — xem sơ đồ & trình bày từng bước.' : 'Đã giải xong — có lưu ý về bước nhảy / tiêu chuẩn cần xem chi tiết.'}
+        </p>
+        <button type="button" id="btn-sidebar-view-result" class="lg:hidden w-full py-2 rounded-lg bg-blue-600 text-white text-xs font-bold shadow-sm">
+          📐 Mở Hình vẽ &amp; Bài giải chi tiết →
+        </button>`;
+      document.getElementById('btn-sidebar-view-result')?.addEventListener('click', () => setMobileTab('result'));
     }
   }
+}
+
+function bindContextHelperButtons() {
+  document.querySelectorAll('.ctx-helper-btn').forEach((btn) => {
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    btn.addEventListener('click', () => {
+      const target =
+        lastFocusedEnvInput && document.body.contains(lastFocusedEnvInput)
+          ? lastFocusedEnvInput
+          : document.querySelector('#left-sidebar input.env-field-input[type="text"]');
+      if (!target) return;
+
+      if (btn.dataset.ctxScale) {
+        const parsed = parseSmartNumber(target.value);
+        if (parsed !== null) {
+          const mul = Number(btn.dataset.ctxScale);
+          const nextVal = Number((parsed * mul).toPrecision(7));
+          target.value = String(nextVal).replace('.', ',');
+          target.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        target.focus();
+        return;
+      }
+
+      const tok = btn.dataset.ctxAppend || '';
+      const val = target.value;
+      // If user typed base number like "2,5" and clicks "x10^-4", replace trailing incomplete x10^ if any, or append cleanly
+      const cleaned = val.replace(/(?:[*xX×]?10\^[-+]?|[eE][+-]?)$/, '');
+      if (cleaned && /^[+-]?\d+(?:[.,]\d+)?$/.test(cleaned.trim()) && tok.startsWith('x10^') && !tok.endsWith('^') && !tok.endsWith('-')) {
+        target.value = cleaned.trim() + tok;
+      } else {
+        const start = target.selectionStart ?? val.length;
+        const end = target.selectionEnd ?? val.length;
+        target.value = val.slice(0, start) + tok + val.slice(end);
+      }
+      target.focus();
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  });
 }
 
 function bindEnvSidebarEvents() {
@@ -1772,10 +1854,24 @@ function bindEnvSidebarEvents() {
     });
   });
 
+  document.querySelectorAll('.reach-len-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = btn.dataset.reachIdx;
+      const mode = btn.dataset.reachMode;
+      state.envModules[state.domain].params[`reachMode${idx}`] = mode;
+      renderAll();
+    });
+  });
+
   document.querySelectorAll('.env-field-input').forEach((el) => {
     if (el.tagName === 'INPUT' && el.type !== 'checkbox') {
       el.addEventListener('focus', () => {
         lastFocusedEnvInput = el;
+        const helperBox = document.getElementById('env-context-helper');
+        if (helperBox) {
+          helperBox.innerHTML = renderContextHelperHtml(el.dataset.envField);
+          bindContextHelperButtons();
+        }
       });
     }
     const isCheckOrSelect = el.type === 'checkbox' || el.tagName === 'SELECT';
@@ -1783,7 +1879,6 @@ function bindEnvSidebarEvents() {
     el.addEventListener(evtName, () => {
       const curMod = state.envModules[state.domain];
       const field = el.dataset.envField;
-      curMod.units = curMod.units || {};
       curMod.rawInputs = curMod.rawInputs || {};
       let val;
       if (el.type === 'checkbox') {
@@ -1797,12 +1892,12 @@ function bindEnvSidebarEvents() {
         } else {
           const parsed = parseSmartNumber(el.value);
           if (parsed === null) return;
-          val = parsed * getUnitFactor(field, curMod.units);
+          val = parsed;
         }
       }
       curMod.params[field] = val;
       if (field === 'upstreamMode') {
-        curMod.params.hasGate = val === 'gate';
+        curMod.params.hasGate = val === 'gate' || val === 'gate_B';
       }
       if (el.dataset.rerenderSidebar === 'true') {
         renderAll();
@@ -1812,42 +1907,8 @@ function bindEnvSidebarEvents() {
     });
   });
 
-  document.querySelectorAll('.env-unit-select').forEach((sel) => {
-    sel.addEventListener('change', () => {
-      const curMod = state.envModules[state.domain];
-      const field = sel.dataset.unitField;
-      curMod.units = curMod.units || {};
-      curMod.rawInputs = curMod.rawInputs || {};
-      curMod.units[field] = sel.value;
-      const inputEl = document.querySelector(`.env-field-input[data-env-field="${field}"]`);
-      if (inputEl && inputEl.value.trim() !== '') {
-        const parsed = parseSmartNumber(inputEl.value);
-        if (parsed !== null) {
-          curMod.params[field] = parsed * getUnitFactor(field, curMod.units);
-          refreshEnvOutputOnly();
-        }
-      }
-    });
-  });
-
-  document.querySelectorAll('.quick-tok-btn').forEach((btn) => {
-    btn.addEventListener('mousedown', (e) => e.preventDefault());
-    btn.addEventListener('click', () => {
-      const target =
-        lastFocusedEnvInput && document.body.contains(lastFocusedEnvInput)
-          ? lastFocusedEnvInput
-          : document.querySelector('#left-sidebar input.env-field-input[type="text"]');
-      if (!target) return;
-      const tok = btn.dataset.quickToken;
-      const start = target.selectionStart ?? target.value.length;
-      const end = target.selectionEnd ?? target.value.length;
-      target.value = target.value.slice(0, start) + tok + target.value.slice(end);
-      target.focus();
-      const nextPos = start + tok.length;
-      try { target.setSelectionRange(nextPos, nextPos); } catch {}
-      target.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  });
+  document.getElementById('btn-sidebar-view-result')?.addEventListener('click', () => setMobileTab('result'));
+  bindContextHelperButtons();
 }
 
 function renderAll() {
@@ -1859,6 +1920,7 @@ function renderAll() {
     const { leftHtml, rightHtml } = renderEnvNotebookColumns(state.domain, res);
     document.getElementById('notebook-left').innerHTML = leftHtml;
     document.getElementById('notebook-right').innerHTML = rightHtml;
+    updateMobileResultBadge(Boolean(res));
     updateZoomUI();
     return;
   }
@@ -1961,12 +2023,9 @@ document.addEventListener('DOMContentLoaded', () => {
       renderAll();
     }
   });
-  document.getElementById('btn-jump-inputs')?.addEventListener('click', () => {
-    document.getElementById('left-sidebar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-  document.getElementById('btn-jump-result')?.addEventListener('click', () => {
-    document.getElementById('right-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+  document.getElementById('mobile-tab-input')?.addEventListener('click', () => setMobileTab('input'));
+  document.getElementById('mobile-tab-result')?.addEventListener('click', () => setMobileTab('result'));
+  setMobileTab('input');
   document.getElementById('left-corner-input')?.addEventListener('input', (e) => {
     state.leftCornerLabel = e.target.value;
     if (state.domain === 'structure') renderNotebook(state.lastSolved);

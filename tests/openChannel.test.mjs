@@ -131,16 +131,42 @@ test('Finite short reaches vs very long reaches adapt water profile and omit fal
   const k2 = shortMild.reachSegments[1].map((s) => s.kind);
   assert.ok(k2.includes('M₃') && !k2.includes('jump') && !k2.includes('uniform'));
 
-  // 3) Check Sc textbook formula appears cleanly in KaTeX steps & no nested \text or _ inside \text
+  // 3) Check Sc textbook formula uses A_k^2 R_k^{4/3} cleanly & no nested \text or _ inside \text
   const scStep = shortSteep.katexSteps.find((s) => s.includes('S_c'));
-  assert.ok(scStep && scStep.includes('\\omega_k^2 R_k^{4/3}') && scStep.includes('10^{'));
+  assert.ok(scStep && scStep.includes('A_k^2 R_k^{4/3}') && scStep.includes('P_k') && scStep.includes('10^{'));
   for (const tex of [...shortSteep.katexSteps, ...shortMild.katexSteps]) {
     const textBlocks = [...tex.matchAll(/\\text\{([^{}]*)\}/g)].map((m) => m[1]);
     for (const blk of textBlocks) {
       assert.equal(blk.includes('_'), false, `Underscore inside \\text{}: ${tex}`);
     }
   }
-  assert.ok(renderOpenChannelSvg(shortMild).includes('L2=8m'));
+  assert.ok(renderOpenChannelSvg(shortMild).includes('BC:'));
+});
+
+test('Qualitative AB-BC-CD short reaches, varWidth (b1!=b2), gate at B, and Câu 2 jumpScenario overrides work cleanly', () => {
+  // Qualitative 'short' reach BC with Câu 2 scenario override forcing jump onto BC
+  const forcedAfter = solveOpenChannel({
+    Q: 36, b: 6, m: 0, n: 0.021, reachCount: 2, S01: 0.008, S02: 0.0002,
+    reachMode1: 'long', reachMode2: 'short', jumpScenario: 'jump_after'
+  });
+  const kBC = forcedAfter.reachSegments[1].map((s) => s.kind);
+  assert.ok(kBC.includes('M₃') && kBC.includes('jump') && !kBC.includes('uniform'));
+  const svgAfter = renderOpenChannelSvg(forcedAfter);
+  assert.ok(svgAfter.includes('AB') && svgAfter.includes('BC') && svgAfter.includes('Ngắn'));
+
+  // Per-reach variable width b1=6 -> b2=1 (narrowing b=1m)
+  const narrow = solveOpenChannel({
+    Q: 12, b: 6, varWidth: true, b1: 6, b2: 1, m: 0, n: 0.015, reachCount: 2, S01: 0.02, S02: 0.002
+  });
+  assert.equal(narrow.hasVarWidth, true);
+  assert.ok(narrow.reaches[1].hk > narrow.reaches[0].hk);
+
+  // Gate at B
+  const gateB = solveOpenChannel({
+    Q: 12, b: 4, m: 0, n: 0.015, reachCount: 2, S01: 0.001, S02: 0.001, upstreamMode: 'gate_B', hc: 0.35
+  });
+  assert.equal(gateB.hasGateAtB, true);
+  assert.ok(gateB.reachSegments[1].some((s) => s.kind === 'jump'));
 });
 
 test('User handwritten notebook example (Q=36, b=6, n=0.021, S03=2.5e-4, river) gives h03≈5.19 and exact flowChain', () => {

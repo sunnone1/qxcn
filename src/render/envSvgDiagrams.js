@@ -38,9 +38,9 @@ export function renderOpenChannelSvg(res) {
   const plotW = width - padL - padR;
   const nReaches = res.reaches.length;
 
-  // Give finite short reaches slightly tighter visual width compared to "very long" reaches
+  // Give short/finite reaches visibly compact width compared to "very long" reaches
   const rawWidths = res.reaches.map((r) =>
-    r.isFinite ? Math.max(0.68, Math.min(1.12, 0.55 + 0.14 * Math.log10(Math.max(5, r.lengthM)))) : 1.15
+    r.isShort ? 0.78 : r.isFinite ? Math.max(0.68, Math.min(1.12, 0.55 + 0.14 * Math.log10(Math.max(5, r.lengthM)))) : 1.15
   );
   const sumRawW = rawWidths.reduce((a, b) => a + b, 0);
   const reachWidths = rawWidths.map((w) => (w / sumRawW) * plotW);
@@ -50,6 +50,7 @@ export function renderOpenChannelSvg(res) {
   if (res.hcConj) maxDepth = Math.max(maxDepth, res.hcConj * 1.15);
   if (res.hTail) maxDepth = Math.max(maxDepth, res.hTail * 1.15);
   for (const r of res.reaches) {
+    if (r.hk) maxDepth = Math.max(maxDepth, r.hk * 1.35);
     if (r.h0) maxDepth = Math.max(maxDepth, r.h0 * 1.15);
   }
   for (const segs of res.reachSegments) {
@@ -108,19 +109,33 @@ export function renderOpenChannelSvg(res) {
   ].join(' ');
   parts.push(`<polygon points="${bedPoly}" fill="#f8fafc" stroke="none" />`);
 
-  // Reach vertical section lines + K & N lines + S0/h0/L annotations below bed
+  // Reach vertical section lines (A, B, C, D) + K & N lines + S0/h0/AB labels below bed
+  const titleStat = res.hasVarWidth
+    ? `b thay đổi • Mặt cắt dọc đường mặt nước`
+    : `hk = ${fmtNum(res.hk, 3)} m, Sc = ${fmtSciText(res.Sk, 2, 0.1)}`;
+  parts.splice(0, 1, `<text x="14" y="20" fill="#0f172a" font-size="11.2" font-weight="700">MẶT CẮT DỌC ĐƯỜNG MẶT NƯỚC (${titleStat})</text>`);
+
+  // Node labels at top of vertical section dividers
+  for (let idx = 0; idx <= nReaches; idx++) {
+    const nodeName = idx === 0 ? res.reaches[0].startNode : res.reaches[idx - 1].endNode;
+    const xPos = bedX[idx];
+    if (idx > 0 && idx < nReaches) {
+      parts.push(`<line x1="${xPos.toFixed(1)}" y1="54" x2="${xPos.toFixed(1)}" y2="294" stroke="#94a3b8" stroke-width="1.3" />`);
+    }
+    parts.push(`<text x="${xPos.toFixed(1)}" y="51" fill="#475569" font-size="9.5" font-weight="800" text-anchor="middle">${nodeName}</text>`);
+  }
+
   for (let j = 0; j < nReaches; j++) {
     const r = res.reaches[j];
     if (j > 0) {
-      parts.push(`<line x1="${bedX[j].toFixed(1)}" y1="48" x2="${bedX[j].toFixed(1)}" y2="294" stroke="#94a3b8" stroke-width="1.3" />`);
       const prevR = res.reaches[j - 1];
       if (prevR.slopeType === 'S' && (r.slopeType === 'M' || r.slopeType === 'C') && prevR.h0Conj && r.h0) {
         const cmpConj = prevR.h0Conj < r.h0 - 0.015 ? '<' : prevR.h0Conj > r.h0 + 0.015 ? '>' : '≈';
         parts.push(`<text x="${bedX[j].toFixed(1)}" y="311" fill="#be123c" font-size="9.2" font-weight="700" text-anchor="middle">h''=${fmtNum(prevR.h0Conj, 2)}m ${cmpConj} h₀${r.index}</text>`);
       }
     }
-    const k1 = getPt(j, 0, res.hk);
-    const k2 = getPt(j, 1, res.hk);
+    const k1 = getPt(j, 0, r.hk);
+    const k2 = getPt(j, 1, r.hk);
     parts.push(`<line x1="${k1.x.toFixed(1)}" y1="${k1.y.toFixed(1)}" x2="${k2.x.toFixed(1)}" y2="${k2.y.toFixed(1)}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="4,3" />`);
 
     if (r.h0 !== null) {
@@ -131,10 +146,11 @@ export function renderOpenChannelSvg(res) {
 
     const midX = (bedX[j] + bedX[j + 1]) / 2;
     const midBedY = (bedY[j] + bedY[j + 1]) / 2;
-    const cmpS = r.S0 > res.Sk ? '>' : r.S0 < res.Sk ? '<' : '=';
-    const cmpH = r.h0 !== null ? (r.h0 < res.hk ? '<' : r.h0 > res.hk ? '>' : '=') : '';
-    const lenLabel = r.isFinite ? `L${r.index}=${fmtNum(r.lengthM, 0)}m` : 'Rất dài';
-    parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 14).toFixed(1)}" fill="#0f172a" font-size="9.8" font-weight="700" text-anchor="middle">S₀${r.index} ${cmpS} Sc (${r.slopeType})</text>`);
+    const cmpS = r.S0 > r.Sk ? '>' : r.S0 < r.Sk ? '<' : '=';
+    const cmpH = r.h0 !== null ? (r.h0 < r.hk ? '<' : r.h0 > r.hk ? '>' : '=') : '';
+    const lenLabel = r.isShort ? 'Ngắn' : r.isFinite ? `L${r.index}=${fmtNum(r.lengthM, 0)}m` : 'Rất dài';
+    const bTag = res.hasVarWidth ? ` • b=${fmtNum(r.b, 1)}m` : '';
+    parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 14).toFixed(1)}" fill="#0f172a" font-size="9.8" font-weight="700" text-anchor="middle">${r.name}: S₀${r.index} ${cmpS} Sc (${r.slopeType}${bTag})</text>`);
     if (r.h0 !== null) {
       parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 26).toFixed(1)}" fill="#1d4ed8" font-size="9.2" font-weight="600" text-anchor="middle">h₀${r.index}=${fmtNum(r.h0, 2)}m ${cmpH} hk • ${lenLabel}</text>`);
     } else {
@@ -252,10 +268,12 @@ export function renderOpenChannelSvg(res) {
   }
 
   if (res.hasGate && res.hc) {
-    const pGateBot = getPt(0, 0, res.hc);
-    const gateTopY = Math.min(pGateBot.y - 38, 56);
-    parts.push(`<rect x="${(padL - 6).toFixed(1)}" y="${gateTopY.toFixed(1)}" width="8" height="${(pGateBot.y - gateTopY).toFixed(1)}" fill="#334155" stroke="#0f172a" stroke-width="1.2" />`);
-    parts.push(`<text x="${padL + 6}" y="${(gateTopY + 10).toFixed(1)}" fill="#0f172a" font-size="9.5" font-weight="700">Cửa cống (hc=${fmtNum(res.hc, 2)}m)</text>`);
+    const gateIdx = res.hasGateAtB ? 1 : 0;
+    const pGateBot = getPt(gateIdx, 0, res.hc);
+    const gateTopY = Math.min(pGateBot.y - 38, 60);
+    const gx = bedX[gateIdx];
+    parts.push(`<rect x="${(gx - 4).toFixed(1)}" y="${gateTopY.toFixed(1)}" width="8" height="${(pGateBot.y - gateTopY).toFixed(1)}" fill="#334155" stroke="#0f172a" stroke-width="1.2" />`);
+    parts.push(`<text x="${(gx + 8).toFixed(1)}" y="${(gateTopY + 10).toFixed(1)}" fill="#0f172a" font-size="9.5" font-weight="700">Cửa cống (hc=${fmtNum(res.hc, 2)}m)</text>`);
   }
 
   const bedLine = bedX.map((x, i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${bedY[i].toFixed(1)}`).join(' ');
