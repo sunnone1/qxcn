@@ -40,9 +40,9 @@ export function createInitialEnvState() {
         downstreamMode: 'uniform',
         jumpScenario: 'auto',
         varWidth: false,
-        reachMode1: 'long',
-        reachMode2: 'long',
-        reachMode3: 'long'
+        reachMode1: 'normal',
+        reachMode2: 'normal',
+        reachMode3: 'normal'
       },
       rawInputs: {}
     },
@@ -234,17 +234,20 @@ export function renderEnvSidebarHtml(tab, envState, res) {
         .slice(0, rCnt)
         .map((idx) => {
           const rName = REACH_LABELS[idx - 1];
-          const rMode = p[`reachMode${idx}`] === 'short' || p[`reachMode${idx}`] === 'finite' ? 'short' : 'long';
+          const rawMode = p[`reachMode${idx}`];
+          const rMode = rawMode === 'short' || rawMode === 'finite' ? 'short' : rawMode === 'long' ? 'long' : 'normal';
           const slopePh = idx === 1 ? '2x10^-2' : idx === 2 ? '4x10^-3' : '2,5x10^-4';
           return `
             <div class="rounded-lg border border-slate-200 bg-slate-50/75 p-2 space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center justify-between gap-1.5 flex-wrap">
                 <span class="text-[11px] font-bold text-slate-800">Đoạn ${rName}</span>
-                <div class="flex rounded-md border border-slate-200 bg-white p-0.5 text-[10.5px] font-semibold">
-                  <button type="button" data-reach-idx="${idx}" data-reach-mode="long"
-                    class="reach-len-btn px-2 py-0.5 rounded transition ${rMode === 'long' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Rất dài</button>
-                  <button type="button" data-reach-idx="${idx}" data-reach-mode="short"
-                    class="reach-len-btn px-2 py-0.5 rounded transition ${rMode === 'short' ? 'bg-amber-500 text-white' : 'text-slate-600 hover:bg-slate-100'}">Ngắn / Hữu hạn</button>
+                <div class="flex rounded-md border border-slate-200 bg-white p-0.5 text-[10px] font-semibold">
+                  <button type="button" data-reach-idx="${idx}" data-reach-mode="normal" title="Bình thường tự nhiên (không ép nhãn dài/ngắn)"
+                    class="reach-len-btn px-1.5 py-0.5 rounded transition ${rMode === 'normal' ? 'bg-slate-700 text-white' : 'text-slate-600 hover:bg-slate-100'}">Không</button>
+                  <button type="button" data-reach-idx="${idx}" data-reach-mode="long" title="Đoạn rất dài (đạt chảy đều đđ)"
+                    class="reach-len-btn px-1.5 py-0.5 rounded transition ${rMode === 'long' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Rất dài</button>
+                  <button type="button" data-reach-idx="${idx}" data-reach-mode="short" title="Đoạn ngắn / hữu hạn (không kịp đạt đđ)"
+                    class="reach-len-btn px-1.5 py-0.5 rounded transition ${rMode === 'short' ? 'bg-amber-500 text-white' : 'text-slate-600 hover:bg-slate-100'}">Ngắn / HH</button>
                 </div>
               </div>
               <div class="grid ${varWidth ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5">

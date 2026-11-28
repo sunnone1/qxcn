@@ -161,6 +161,16 @@ test('Qualitative AB-BC-CD short reaches, varWidth (b1!=b2), gate at B, and Câu
   assert.equal(narrow.hasVarWidth, true);
   assert.ok(narrow.reaches[1].hk > narrow.reaches[0].hk);
 
+  // Normal / natural reach mode ('normal') forms đđ cleanly without forcing 'Rất dài' label
+  const natural = solveOpenChannel({
+    Q: 12, b: 4, m: 0, n: 0.015, reachCount: 2, S01: 0.04, S02: 0.0025,
+    reachMode1: 'normal', reachMode2: 'normal'
+  });
+  assert.equal(natural.reaches[0].lengthMode, 'normal');
+  assert.ok(natural.reachSegments[0].some((s) => s.kind === 'uniform'));
+  const svgNat = renderOpenChannelSvg(natural);
+  assert.equal(svgNat.includes('Rất dài'), false);
+
   // Gate at B
   const gateB = solveOpenChannel({
     Q: 12, b: 4, m: 0, n: 0.015, reachCount: 2, S01: 0.001, S02: 0.001, upstreamMode: 'gate_B', hc: 0.35

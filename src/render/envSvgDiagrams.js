@@ -38,9 +38,9 @@ export function renderOpenChannelSvg(res) {
   const plotW = width - padL - padR;
   const nReaches = res.reaches.length;
 
-  // Give short/finite reaches visibly compact width compared to "very long" reaches
+  // Give short/finite reaches visibly compact width compared to normal / very long reaches
   const rawWidths = res.reaches.map((r) =>
-    r.isShort ? 0.78 : r.isFinite ? Math.max(0.68, Math.min(1.12, 0.55 + 0.14 * Math.log10(Math.max(5, r.lengthM)))) : 1.15
+    r.isShort ? 0.78 : r.lengthMode === 'long' ? 1.18 : r.isFinite ? Math.max(0.68, Math.min(1.12, 0.55 + 0.14 * Math.log10(Math.max(5, r.lengthM)))) : 1.0
   );
   const sumRawW = rawWidths.reduce((a, b) => a + b, 0);
   const reachWidths = rawWidths.map((w) => (w / sumRawW) * plotW);
@@ -148,13 +148,13 @@ export function renderOpenChannelSvg(res) {
     const midBedY = (bedY[j] + bedY[j + 1]) / 2;
     const cmpS = r.S0 > r.Sk ? '>' : r.S0 < r.Sk ? '<' : '=';
     const cmpH = r.h0 !== null ? (r.h0 < r.hk ? '<' : r.h0 > r.hk ? '>' : '=') : '';
-    const lenLabel = r.isShort ? 'Ngắn' : r.isFinite ? `L${r.index}=${fmtNum(r.lengthM, 0)}m` : 'Rất dài';
+    const lenLabel = r.isShort ? ' • Ngắn' : r.lengthMode === 'long' ? ' • Rất dài' : r.isFinite ? ` • L${r.index}=${fmtNum(r.lengthM, 0)}m` : '';
     const bTag = res.hasVarWidth ? ` • b=${fmtNum(r.b, 1)}m` : '';
     parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 14).toFixed(1)}" fill="#0f172a" font-size="9.8" font-weight="700" text-anchor="middle">${r.name}: S₀${r.index} ${cmpS} Sc (${r.slopeType}${bTag})</text>`);
     if (r.h0 !== null) {
-      parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 26).toFixed(1)}" fill="#1d4ed8" font-size="9.2" font-weight="600" text-anchor="middle">h₀${r.index}=${fmtNum(r.h0, 2)}m ${cmpH} hk • ${lenLabel}</text>`);
-    } else {
-      parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 26).toFixed(1)}" fill="#475569" font-size="9.2" font-weight="600" text-anchor="middle">${lenLabel}</text>`);
+      parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 26).toFixed(1)}" fill="#1d4ed8" font-size="9.2" font-weight="600" text-anchor="middle">h₀${r.index}=${fmtNum(r.h0, 2)}m ${cmpH} hk${lenLabel}</text>`);
+    } else if (lenLabel) {
+      parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 26).toFixed(1)}" fill="#475569" font-size="9.2" font-weight="600" text-anchor="middle">${lenLabel.replace(/^ • /, '')}</text>`);
     }
   }
 

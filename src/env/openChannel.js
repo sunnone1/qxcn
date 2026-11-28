@@ -224,10 +224,11 @@ export function solveOpenChannel(params) {
     const mode = params[`reachMode${idx}`];
     const len = Number(params[`L${idx}`]);
     if (mode === 'short') return { mode: 'short', lengthM: null };
+    if (mode === 'long') return { mode: 'long', lengthM: null };
     if (mode === 'finite' && Number.isFinite(len) && len > 0) return { mode: 'finite', lengthM: len };
     if (mode === 'finite') return { mode: 'short', lengthM: null };
     if (!mode && Number.isFinite(len) && len > 0) return { mode: 'finite', lengthM: len };
-    return { mode: 'long', lengthM: null };
+    return { mode: 'normal', lengthM: null };
   });
 
   // Upstream boundary: 'auto' | 'reservoir' | 'gate' | 'gate_B'
@@ -261,7 +262,8 @@ export function solveOpenChannel(params) {
       endNode: NODE_NAMES[idx + 1],
       b: rB,
       S0,
-      lengthMode: lm.mode, // 'long' | 'short' | 'finite'
+      lengthMode: lm.mode, // 'normal' | 'long' | 'short' | 'finite'
+      allowsUniform: lm.mode === 'long' || lm.mode === 'normal',
       lengthM: lm.lengthM,
       isShort: lm.mode === 'short',
       isFinite: lm.mode === 'finite',
@@ -351,7 +353,7 @@ export function solveOpenChannel(params) {
           const cLbl = curveName(r0.slopeType, hc, hTarget, r0.hk);
           const march = r0.isFinite ? marchGvfCurve(hc, hJumpFrom, Q, r0.b, m, n, r0.S0, alpha, r0.lengthM, r0.hk) : { reached: true, distUsed: 0, hEnd: hJumpFrom };
           const jumpFits =
-            r0.lengthMode === 'long' ||
+            r0.allowsUniform ||
             (r0.isFinite && march.reached && march.distUsed + estimateJumpLength(hJumpFrom, hTarget) <= r0.lengthM);
           if (jumpFits) {
             reachSegments[0].push({ kind: cLbl, hStart: hc, hEnd: hJumpFrom, label: cLbl });
@@ -385,8 +387,8 @@ export function solveOpenChannel(params) {
         } else {
           const cLbl = curveName('S', hc, r0.h0, r0.hk);
           const targetNear = r0.h0 + (hc > r0.h0 ? 1 : -1) * Math.min(0.015, Math.abs(hc - r0.h0) * 0.15);
-          const march = r0.isFinite ? marchGvfCurve(hc, targetNear, Q, r0.b, m, n, r0.S0, alpha, r0.lengthM, r0.hk) : { reached: r0.lengthMode === 'long', hEnd: (hc + r0.h0) / 2 };
-          if (r0.lengthMode === 'long' || (r0.isFinite && march.reached)) {
+          const march = r0.isFinite ? marchGvfCurve(hc, targetNear, Q, r0.b, m, n, r0.S0, alpha, r0.lengthM, r0.hk) : { reached: r0.allowsUniform, hEnd: (hc + r0.h0) / 2 };
+          if (r0.allowsUniform || (r0.isFinite && march.reached)) {
             reachSegments[0].push({ kind: cLbl, hStart: hc, hEnd: r0.h0, label: cLbl });
             reachSegments[0].push({ kind: 'uniform', hStart: r0.h0, hEnd: r0.h0, label: 'đđ₁' });
             pushChain(cLbl);
@@ -422,15 +424,15 @@ export function solveOpenChannel(params) {
           reachSegments[0].push({ kind: cLbl, hStart: hc, hEnd: r0.h0, label: cLbl });
           pushChain(cLbl);
         }
-        if (r0.lengthMode === 'long') {
+        if (r0.allowsUniform) {
           reachSegments[0].push({ kind: 'uniform', hStart: r0.h0, hEnd: r0.h0, label: 'đđ₁' });
           pushChain('đđ₁');
         }
         narration.push(`Đoạn ${r0.name}: h_c ≥ h_k, dòng chảy êm đi về đđ₁ = ${fmtNum(r0.h0, 3)} m.`);
       } else if (r0.slopeType === 'S') {
         const targetNear = r0.h0 + Math.min(0.015, Math.abs(r0.hk - r0.h0) * 0.15);
-        const march = r0.isFinite ? marchGvfCurve(r0.hk, targetNear, Q, r0.b, m, n, r0.S0, alpha, r0.lengthM, r0.hk) : { reached: r0.lengthMode === 'long', hEnd: (r0.hk + r0.h0) / 2 };
-        if (r0.lengthMode === 'long' || (r0.isFinite && march.reached)) {
+        const march = r0.isFinite ? marchGvfCurve(r0.hk, targetNear, Q, r0.b, m, n, r0.S0, alpha, r0.lengthM, r0.hk) : { reached: r0.allowsUniform, hEnd: (r0.hk + r0.h0) / 2 };
+        if (r0.allowsUniform || (r0.isFinite && march.reached)) {
           reachSegments[0].push({ kind: 'S₂', hStart: r0.hk, hEnd: r0.h0, label: 'S₂' });
           reachSegments[0].push({ kind: 'uniform', hStart: r0.h0, hEnd: r0.h0, label: 'đđ₁' });
           pushChain('S₂');
@@ -442,14 +444,14 @@ export function solveOpenChannel(params) {
           pushChain('S₂');
           superExitDepth = hMid;
         }
-        narration.push(`Đoạn ${r0.name} (dốc lớn): hạ theo <b>S₂</b> ${r0.lengthMode === 'long' ? `về đđ₁ = ${fmtNum(r0.h0, 3)} m` : `hết đoạn ${r0.name} (chưa kịp đạt h₀₁)`}.`);
+        narration.push(`Đoạn ${r0.name} (dốc lớn): hạ theo <b>S₂</b> ${r0.allowsUniform ? `về đđ₁ = ${fmtNum(r0.h0, 3)} m` : `hết đoạn ${r0.name} (chưa kịp đạt h₀₁)`}.`);
       }
     }
   } else if (upstreamMode === 'reservoir') {
     if (r0.slopeType === 'S') {
       const targetNear = r0.h0 + Math.min(0.015, Math.abs(r0.hk - r0.h0) * 0.15);
-      const march = r0.isFinite ? marchGvfCurve(r0.hk, targetNear, Q, r0.b, m, n, r0.S0, alpha, r0.lengthM, r0.hk) : { reached: r0.lengthMode === 'long', hEnd: (r0.hk + r0.h0) / 2 };
-      if (r0.lengthMode === 'long' || (r0.isFinite && march.reached)) {
+      const march = r0.isFinite ? marchGvfCurve(r0.hk, targetNear, Q, r0.b, m, n, r0.S0, alpha, r0.lengthM, r0.hk) : { reached: r0.allowsUniform, hEnd: (r0.hk + r0.h0) / 2 };
+      if (r0.allowsUniform || (r0.isFinite && march.reached)) {
         reachSegments[0].push({ kind: 'S₂', hStart: r0.hk, hEnd: r0.h0, label: 'S₂' });
         reachSegments[0].push({ kind: 'uniform', hStart: r0.h0, hEnd: r0.h0, label: 'đđ₁' });
         pushChain('S₂');
@@ -515,7 +517,7 @@ export function solveOpenChannel(params) {
       if (rB.slopeType === 'S') {
         const cLbl = curveName('S', hc, rB.h0, rB.hk);
         reachSegments[1].push({ kind: cLbl, hStart: hc, hEnd: rB.h0, label: cLbl });
-        if (rB.lengthMode === 'long') {
+        if (rB.allowsUniform) {
           reachSegments[1].push({ kind: 'uniform', hStart: rB.h0, hEnd: rB.h0, label: ddNext });
           pushChain(cLbl);
           pushChain(ddNext);
@@ -536,12 +538,12 @@ export function solveOpenChannel(params) {
         const cLbl = curveName(rB.slopeType, hc, hDownB, rB.hk);
         reachSegments[1].push({ kind: cLbl, hStart: hc, hEnd: hJumpFromB, label: cLbl });
         reachSegments[1].push({ kind: 'jump', hStart: hJumpFromB, hEnd: hDownB, label: 'nước nhảy' });
-        if (rB.lengthMode === 'long') {
+        if (rB.allowsUniform) {
           reachSegments[1].push({ kind: 'uniform', hStart: hDownB, hEnd: hDownB, label: ddNext });
         }
         pushChain(cLbl);
         pushChain('nước nhảy');
-        if (rB.lengthMode === 'long') pushChain(ddNext);
+        if (rB.allowsUniform) pushChain(ddNext);
         superExitDepth = null;
         narration.push(`Sau cửa cống ${brkNode} trên ${rB.name}: h_c'' = ${fmtNum(hcConj, 2)} m > h₀₂ = ${fmtNum(hDownB, 2)} m ⇒ đường <b>${cLbl}</b> rồi <b>nước nhảy</b> lên ${ddNext}.`);
       }
@@ -554,7 +556,7 @@ export function solveOpenChannel(params) {
         const hStartA = subEntryShort ?? rA.h0;
         const hkBridge = Math.max(rA.hk, rB.hk);
         const targetNearA = hStartA - Math.min(0.015, Math.abs(hStartA - hkBridge) * 0.15);
-        const mA = rA.isFinite ? marchGvfCurve(hkBridge, targetNearA, Q, rA.b, m, n, rA.S0, alpha, rA.lengthM, rA.hk) : { reached: rA.lengthMode === 'long', hEnd: (hStartA + hkBridge) / 2 };
+        const mA = rA.isFinite ? marchGvfCurve(hkBridge, targetNearA, Q, rA.b, m, n, rA.S0, alpha, rA.lengthM, rA.hk) : { reached: rA.allowsUniform, hEnd: (hStartA + hkBridge) / 2 };
         if (rA.lengthMode === 'short' || (rA.isFinite && !mA.reached)) {
           const hTop = rA.isShort ? (hStartA + hkBridge) * 0.55 : mA.hEnd;
           replaceUniformWithCurve(reachSegments[j], cA, hTop, hkBridge);
@@ -568,8 +570,8 @@ export function solveOpenChannel(params) {
         }
 
         const targetNearB = rB.h0 + Math.min(0.015, Math.abs(hkBridge - rB.h0) * 0.15);
-        const mB = rB.isFinite ? marchGvfCurve(hkBridge, targetNearB, Q, rB.b, m, n, rB.S0, alpha, rB.lengthM, rB.hk) : { reached: rB.lengthMode === 'long', hEnd: (hkBridge + rB.h0) / 2 };
-        if (rB.lengthMode === 'long' || (rB.isFinite && mB.reached)) {
+        const mB = rB.isFinite ? marchGvfCurve(hkBridge, targetNearB, Q, rB.b, m, n, rB.S0, alpha, rB.lengthM, rB.hk) : { reached: rB.allowsUniform, hEnd: (hkBridge + rB.h0) / 2 };
+        if (rB.allowsUniform || (rB.isFinite && mB.reached)) {
           reachSegments[j + 1].push({ kind: 'S₂', hStart: hkBridge, hEnd: rB.h0, label: 'S₂' });
           reachSegments[j + 1].push({ kind: 'uniform', hStart: rB.h0, hEnd: rB.h0, label: ddNext });
           pushChain('S₂');
@@ -591,7 +593,7 @@ export function solveOpenChannel(params) {
         if (Math.abs(h0A - h0B) > TOL) {
           const cA = h0A > h0B ? (rA.slopeType === 'M' ? 'M₂' : `${rA.slopeType}₂`) : (rA.slopeType === 'M' ? 'M₁' : `${rA.slopeType}₁`);
           const targetNearA = h0A + (h0B > h0A ? 1 : -1) * Math.min(0.015, Math.abs(h0B - h0A) * 0.15);
-          const mA = rA.isFinite ? marchGvfCurve(h0B, targetNearA, Q, rA.b, m, n, rA.S0, alpha, rA.lengthM, rA.hk) : { reached: rA.lengthMode === 'long', hEnd: (h0A + h0B) / 2 };
+          const mA = rA.isFinite ? marchGvfCurve(h0B, targetNearA, Q, rA.b, m, n, rA.S0, alpha, rA.lengthM, rA.hk) : { reached: rA.allowsUniform, hEnd: (h0A + h0B) / 2 };
           if (rA.lengthMode === 'short' || (rA.isFinite && !mA.reached)) {
             const hTop = rA.isShort ? (h0A + h0B) * 0.5 : mA.hEnd;
             replaceUniformWithCurve(reachSegments[j], cA, hTop, h0B);
@@ -624,8 +626,8 @@ export function solveOpenChannel(params) {
         if (Math.abs(hExitA - h0B) > TOL) {
           const cB = hExitA > h0B ? 'S₂' : 'S₃';
           const targetNearB = h0B + (hExitA > h0B ? 1 : -1) * Math.min(0.015, Math.abs(hExitA - h0B) * 0.15);
-          const mB = rB.isFinite ? marchGvfCurve(hExitA, targetNearB, Q, rB.b, m, n, rB.S0, alpha, rB.lengthM, rB.hk) : { reached: rB.lengthMode === 'long', hEnd: (hExitA + h0B) / 2 };
-          if (rB.lengthMode === 'long' || (rB.isFinite && mB.reached)) {
+          const mB = rB.isFinite ? marchGvfCurve(hExitA, targetNearB, Q, rB.b, m, n, rB.S0, alpha, rB.lengthM, rB.hk) : { reached: rB.allowsUniform, hEnd: (hExitA + h0B) / 2 };
+          if (rB.allowsUniform || (rB.isFinite && mB.reached)) {
             reachSegments[j + 1].push({ kind: cB, hStart: hExitA, hEnd: h0B, label: cB });
             reachSegments[j + 1].push({ kind: 'uniform', hStart: h0B, hEnd: h0B, label: ddNext });
             pushChain(cB);
@@ -683,16 +685,16 @@ export function solveOpenChannel(params) {
           const hJumpTop = Math.max(hConjA, rA.hk * 1.12);
           const mS1 = rA.isFinite ? marchGvfCurve(hJumpTop, hTargetB, Q, rA.b, m, n, rA.S0, alpha, rA.lengthM, rA.hk) : { reached: true, distUsed: 0, hEnd: hTargetB };
           const fitsInsideA =
-            rA.lengthMode !== 'short' && (rA.lengthMode === 'long' || (rA.isFinite && mS1.distUsed + estimateJumpLength(hExitA, hJumpTop) <= rA.lengthM));
+            rA.lengthMode !== 'short' && (rA.allowsUniform || (rA.isFinite && mS1.distUsed + estimateJumpLength(hExitA, hJumpTop) <= rA.lengthM));
           if (fitsInsideA) {
             reachSegments[j].push({ kind: 'jump', hStart: hExitA, hEnd: hJumpTop, label: 'nước nhảy' });
             reachSegments[j].push({ kind: 'S₁', hStart: hJumpTop, hEnd: hTargetB, label: 'S₁' });
-            if (rB.lengthMode === 'long') {
+            if (rB.allowsUniform) {
               reachSegments[j + 1].push({ kind: 'uniform', hStart: hTargetB, hEnd: hTargetB, label: ddNext });
             }
             pushChain('nước nhảy');
             pushChain('S₁');
-            if (rB.lengthMode === 'long') pushChain(ddNext);
+            if (rB.allowsUniform) pushChain(ddNext);
             narration.push(
               applyOverride
                 ? `<b>[Kịch bản Câu 2 — Nhảy trên ${rA.name}]</b>: vẽ bước nhảy trên cuối đoạn ${rA.name} rồi dâng theo đường <b>S₁</b> lên bằng ${ddNext} <i>(điều kiện vật lý: h'' &lt; h₀${rB.index})</i>.`
@@ -702,7 +704,7 @@ export function solveOpenChannel(params) {
             replaceUniformWithCurve(reachSegments[j], 'S₁', Math.max(rA.hk + 0.04, hJumpTop), hTargetB);
             if (flowChain[flowChain.length - 1]?.startsWith('đđ')) flowChain.pop();
             pushChain('S₁');
-            if (rB.lengthMode === 'long') {
+            if (rB.allowsUniform) {
               reachSegments[j + 1].push({ kind: 'uniform', hStart: hTargetB, hEnd: hTargetB, label: ddNext });
               pushChain(ddNext);
             }
@@ -719,11 +721,11 @@ export function solveOpenChannel(params) {
           subEntryShort = null;
         } else if (resolvedCase === 'at_break') {
           reachSegments[j].push({ kind: 'jump', hStart: hExitA, hEnd: hTargetB, label: 'nước nhảy' });
-          if (rB.lengthMode === 'long') {
+          if (rB.allowsUniform) {
             reachSegments[j + 1].push({ kind: 'uniform', hStart: hTargetB, hEnd: hTargetB, label: ddNext });
           }
           pushChain('nước nhảy');
-          if (rB.lengthMode === 'long') pushChain(ddNext);
+          if (rB.allowsUniform) pushChain(ddNext);
           narration.push(
             applyOverride
               ? `<b>[Kịch bản Câu 2 — Nhảy tại ${brkNode}]</b>: chân bước nhảy đặt ngay mặt cắt đổi dốc ${brkNode} <i>(điều kiện: h'' ≈ h₀${rB.index})</i>.`
@@ -745,7 +747,7 @@ export function solveOpenChannel(params) {
           reachSegments[j + 1].push({ kind: 'jump', hStart: hPreJump, hEnd: hTargetB, label: 'nước nhảy' });
           pushChain(cB);
           pushChain('nước nhảy');
-          if (rB.lengthMode === 'long') {
+          if (rB.allowsUniform) {
             reachSegments[j + 1].push({ kind: 'uniform', hStart: hTargetB, hEnd: hTargetB, label: ddNext });
             pushChain(ddNext);
           }
@@ -753,7 +755,7 @@ export function solveOpenChannel(params) {
           subEntryShort = null;
           narration.push(
             applyOverride
-              ? `<b>[Kịch bản Câu 2 — Nhảy trên ${rB.name}]</b>: dòng xiết qua ${brkNode} đi theo <b>${cB}</b> rồi <b>nhảy trên ${rB.name}</b> ${rB.lengthMode === 'long' ? `lên ${ddNext}` : '(đoạn ngắn)'} <i>(điều kiện: h'' &gt; h₀${rB.index})</i>.`
+              ? `<b>[Kịch bản Câu 2 — Nhảy trên ${rB.name}]</b>: dòng xiết qua ${brkNode} đi theo <b>${cB}</b> rồi <b>nhảy trên ${rB.name}</b> ${rB.allowsUniform ? `lên ${ddNext}` : '(đoạn ngắn)'} <i>(điều kiện: h'' &gt; h₀${rB.index})</i>.`
               : `Đổi dốc tại ${brkNode}: h'' = ${fmtNum(hConjA, 3)} m > h₀${rB.index} = ${fmtNum(hTargetB, 3)} m ⇒ <b>nước nhảy nằm trên đoạn ${rB.name}</b>: qua ${brkNode} đi theo <b>${cB}</b> từ ${fmtNum(hExitA, 2)} m lên ${fmtNum(hPreJump, 2)} m rồi nhảy lên ${ddNext}.`
           );
           checks.push({
@@ -793,7 +795,7 @@ export function solveOpenChannel(params) {
     if (superExitDepth !== null) {
       narration.push(`Cuối đoạn ${rLast.name} (đổ ra sông tại ${rLast.endNode}): dòng đang chảy xiết (< h_k) nên phóng thẳng ra sông.`);
     } else if (rLast.slopeType === 'M' || rLast.slopeType === 'C' || rLast.slopeType === 'H' || rLast.slopeType === 'A') {
-      const mEnd = rLast.isFinite ? marchGvfCurve(rLast.hk, h0Last - Math.min(0.015, Math.abs(h0Last - rLast.hk) * 0.15), Q, rLast.b, m, n, rLast.S0, alpha, rLast.lengthM, rLast.hk) : { reached: rLast.lengthMode === 'long', hEnd: (h0Last + rLast.hk) / 2 };
+      const mEnd = rLast.isFinite ? marchGvfCurve(rLast.hk, h0Last - Math.min(0.015, Math.abs(h0Last - rLast.hk) * 0.15), Q, rLast.b, m, n, rLast.S0, alpha, rLast.lengthM, rLast.hk) : { reached: rLast.allowsUniform, hEnd: (h0Last + rLast.hk) / 2 };
       if (rLast.lengthMode === 'short' || (rLast.isFinite && !mEnd.reached)) {
         const hTop = rLast.isShort ? (h0Last + rLast.hk) * 0.55 : mEnd.hEnd;
         replaceUniformWithCurve(reachSegments[lastIdx], 'M₂', hTop, rLast.hk);
@@ -823,7 +825,7 @@ export function solveOpenChannel(params) {
       }
     } else if (rLast.slopeType === 'M' && Math.abs(hTail - h0Last) > TOL) {
       if (hTail > h0Last) {
-        const mEnd = rLast.isFinite ? marchGvfCurve(hTail, h0Last + 0.015, Q, rLast.b, m, n, rLast.S0, alpha, rLast.lengthM, rLast.hk) : { reached: rLast.lengthMode === 'long', hEnd: (h0Last + hTail) / 2 };
+        const mEnd = rLast.isFinite ? marchGvfCurve(hTail, h0Last + 0.015, Q, rLast.b, m, n, rLast.S0, alpha, rLast.lengthM, rLast.hk) : { reached: rLast.allowsUniform, hEnd: (h0Last + hTail) / 2 };
         if (rLast.lengthMode === 'short' || (rLast.isFinite && !mEnd.reached)) {
           const hTop = rLast.isShort ? (h0Last + hTail) * 0.5 : mEnd.hEnd;
           replaceUniformWithCurve(reachSegments[lastIdx], 'M₁', hTop, hTail);
@@ -835,7 +837,7 @@ export function solveOpenChannel(params) {
         narration.push(`Cuối đoạn ${rLast.name}: mực nước hạ lưu dâng (h_hl = ${fmtNum(hTail, 2)} m > h₀) → đường dâng <b>M₁</b>.`);
       } else {
         const hEnd = Math.max(hTail, rLast.hk);
-        const mEnd = rLast.isFinite ? marchGvfCurve(hEnd, h0Last - 0.015, Q, rLast.b, m, n, rLast.S0, alpha, rLast.lengthM, rLast.hk) : { reached: rLast.lengthMode === 'long', hEnd: (h0Last + hEnd) / 2 };
+        const mEnd = rLast.isFinite ? marchGvfCurve(hEnd, h0Last - 0.015, Q, rLast.b, m, n, rLast.S0, alpha, rLast.lengthM, rLast.hk) : { reached: rLast.allowsUniform, hEnd: (h0Last + hEnd) / 2 };
         if (rLast.lengthMode === 'short' || (rLast.isFinite && !mEnd.reached)) {
           const hTop = rLast.isShort ? (h0Last + hEnd) * 0.5 : mEnd.hEnd;
           replaceUniformWithCurve(reachSegments[lastIdx], 'M₂', hTop, hEnd);
@@ -850,7 +852,7 @@ export function solveOpenChannel(params) {
   }
 
   const reachChecks = reaches.map((r) => {
-    const lenTxt = r.isShort ? 'Ngắn' : r.isFinite ? `L=${fmtNum(r.lengthM, 0)}m` : 'Rất dài';
+    const lenTxt = r.isShort ? 'Ngắn' : r.lengthMode === 'long' ? 'Rất dài' : r.isFinite ? `L=${fmtNum(r.lengthM, 0)}m` : 'Tự nhiên';
     const bTxt = hasVarWidth ? `, b=${fmtNum(r.b, 2)}m` : '';
     return {
       name: `Đoạn ${r.name} (${lenTxt}${bTxt}): S₀${r.index} = ${fmtSciText(r.S0)} vs Sc = ${fmtSciText(r.Sk)}`,
