@@ -25,10 +25,14 @@ export function parseSmartNumber(raw) {
   // Replace Vietnamese comma decimal with dot and normalize minus sign
   s = s.replace(/,/g, '.').replace(/[−–]/g, '-').replace(/\s+/g, '');
 
-  // Handle per-mille "5‰"
+  // Handle per-mille "5‰" and percent "2%"
   if (s.endsWith('‰')) {
     const base = Number(s.slice(0, -1));
     return Number.isFinite(base) ? base / 1000 : null;
+  }
+  if (s.endsWith('%')) {
+    const base = Number(s.slice(0, -1));
+    return Number.isFinite(base) ? base / 100 : null;
   }
 
   // Handle "a*10^b", "ax10^b", "a×10^b", "10^b"
@@ -65,6 +69,42 @@ export function fmtNum(v, decimals = 2) {
  */
 export function fmtTex(v, decimals = 2) {
   return fmtNum(v, decimals);
+}
+
+const SUP_DIGITS = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+function toSup(exp) {
+  return String(exp)
+    .split('')
+    .map((ch) => SUP_DIGITS[ch] ?? ch)
+    .join('');
+}
+
+/**
+ * Format small/large engineering numbers in scientific notation a × 10^k (text/SVG).
+ */
+export function fmtSciText(val, mantDecimals = 2, threshold = 0.05) {
+  if (!Number.isFinite(val) || Math.abs(val) < 1e-12) return '0';
+  const abs = Math.abs(val);
+  if (abs < threshold || abs >= 10000) {
+    const exp = Math.floor(Math.log10(abs));
+    const mant = val / Math.pow(10, exp);
+    return `${fmtNum(mant, mantDecimals)} × 10${toSup(exp)}`;
+  }
+  return fmtNum(val, 4);
+}
+
+/**
+ * Format small/large engineering numbers in KaTeX scientific notation a \times 10^{k}.
+ */
+export function fmtSciTex(val, mantDecimals = 2, threshold = 0.05) {
+  if (!Number.isFinite(val) || Math.abs(val) < 1e-12) return '0';
+  const abs = Math.abs(val);
+  if (abs < threshold || abs >= 10000) {
+    const exp = Math.floor(Math.log10(abs));
+    const mant = val / Math.pow(10, exp);
+    return `${fmtTex(mant, mantDecimals)} \\times 10^{${exp}}`;
+  }
+  return fmtTex(val, 4);
 }
 
 /**

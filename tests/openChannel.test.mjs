@@ -7,9 +7,9 @@ import {
   solveNormalDepth,
   solveOpenChannel
 } from '../src/env/openChannel.js';
-import { parseSmartNumber } from '../src/solver/math.js';
+import { parseSmartNumber, fmtSciTex, fmtSciText } from '../src/solver/math.js';
 import { renderOpenChannelSvg } from '../src/render/envSvgDiagrams.js';
-import { createInitialEnvState, renderEnvNotebookColumns, solveActiveEnvTab } from '../src/env/envNotebook.js';
+import { createInitialEnvState, getUnitFactor, renderEnvNotebookColumns, solveActiveEnvTab } from '../src/env/envNotebook.js';
 
 test('Rectangular channel hk, Sk, h0, and Belanger conjugate depth match exact theory', () => {
   const Q = 12, b = 4, m = 0, n = 0.015;
@@ -104,8 +104,43 @@ test('parseSmartNumber handles 2x10^3, 2e-3, Vietnamese comma, and per-mille', (
   assert.equal(parseSmartNumber('2e3'), 2000);
   assert.equal(parseSmartNumber('2e-3'), 0.002);
   assert.equal(parseSmartNumber('5‰'), 0.005);
+  assert.equal(parseSmartNumber('2%'), 0.02);
   assert.equal(parseSmartNumber('0,015'), 0.015);
   assert.equal(parseSmartNumber('2x10^'), null);
+  assert.ok(fmtSciTex(0.0059, 2, 0.1).includes('10^{-3}'));
+  assert.ok(fmtSciText(0.0059, 2, 0.1).includes('10⁻³'));
+  assert.equal(getUnitFactor('Q', { Q: 'Ls' }), 0.001);
+  assert.equal(getUnitFactor('S03', { S03: 'e-4' }), 1e-4);
+  assert.equal(getUnitFactor('S01', { S01: 'pct' }), 0.01);
+});
+
+test('Finite short reaches vs very long reaches adapt water profile and omit false uniform flow', () => {
+  // 1) Reservoir into short steep Reach 1 (L1=10m) -> stays on S2 without fake dd1
+  const shortSteep = solveOpenChannel({
+    Q: 36, b: 6, m: 0, n: 0.021, reachCount: 1, S01: 0.03,
+    upstreamMode: 'reservoir', reachMode1: 'finite', L1: 10
+  });
+  const k1 = shortSteep.reachSegments[0].map((s) => s.kind);
+  assert.ok(k1.includes('S₂') && !k1.includes('uniform'));
+
+  // 2) Short mild Reach 2 (L2=8m) after steep S01 -> stays M3 without jumping inside Reach 2
+  const shortMild = solveOpenChannel({
+    Q: 12, b: 4, m: 0, n: 0.015, reachCount: 2, S01: 0.04, S02: 0.0025,
+    reachMode1: 'long', reachMode2: 'finite', L2: 8
+  });
+  const k2 = shortMild.reachSegments[1].map((s) => s.kind);
+  assert.ok(k2.includes('M₃') && !k2.includes('jump') && !k2.includes('uniform'));
+
+  // 3) Check Sc textbook formula appears cleanly in KaTeX steps & no nested \text or _ inside \text
+  const scStep = shortSteep.katexSteps.find((s) => s.includes('S_c'));
+  assert.ok(scStep && scStep.includes('\\omega_k^2 R_k^{4/3}') && scStep.includes('10^{'));
+  for (const tex of [...shortSteep.katexSteps, ...shortMild.katexSteps]) {
+    const textBlocks = [...tex.matchAll(/\\text\{([^{}]*)\}/g)].map((m) => m[1]);
+    for (const blk of textBlocks) {
+      assert.equal(blk.includes('_'), false, `Underscore inside \\text{}: ${tex}`);
+    }
+  }
+  assert.ok(renderOpenChannelSvg(shortMild).includes('L2=8m'));
 });
 
 test('User handwritten notebook example (Q=36, b=6, n=0.021, S03=2.5e-4, river) gives h03≈5.19 and exact flowChain', () => {

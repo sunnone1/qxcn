@@ -1,4 +1,4 @@
-import { fmtNum } from '../solver/math.js';
+import { fmtNum, fmtSciText } from '../solver/math.js';
 
 function arrow(x1, y1, x2, y2, color = '#0284c7', sw = 2) {
   const dx = x2 - x1;
@@ -32,12 +32,18 @@ function dimLine(x1, y1, x2, y2, label, color = '#475569', textOffset = -6) {
 
 export function renderOpenChannelSvg(res) {
   const width = 560;
-  const height = 314;
-  const padL = 36;
+  const height = 320;
+  const padL = res.upstreamMode === 'reservoir' ? 48 : 36;
   const padR = res.downstreamMode === 'river' ? 56 : 24;
   const plotW = width - padL - padR;
   const nReaches = res.reaches.length;
-  const reachW = plotW / nReaches;
+
+  // Give finite short reaches slightly tighter visual width compared to "very long" reaches
+  const rawWidths = res.reaches.map((r) =>
+    r.isFinite ? Math.max(0.68, Math.min(1.12, 0.55 + 0.14 * Math.log10(Math.max(5, r.lengthM)))) : 1.15
+  );
+  const sumRawW = rawWidths.reduce((a, b) => a + b, 0);
+  const reachWidths = rawWidths.map((w) => (w / sumRawW) * plotW);
 
   let maxDepth = res.hk * 1.4;
   if (res.hasGate && res.hc) maxDepth = Math.max(maxDepth, res.hc * 1.2);
@@ -62,31 +68,30 @@ export function renderOpenChannelSvg(res) {
     else if (r.slopeType === 'C') dropPx = 14;
     else if (r.slopeType === 'H') dropPx = 0;
     else if (r.slopeType === 'A') dropPx = -8;
-    bedX.push(padL + (j + 1) * reachW);
+    bedX.push(bedX[j] + reachWidths[j]);
     bedY.push(bedY[j] + dropPx);
   }
 
   const minBed = Math.min(...bedY);
   const maxBed = Math.max(...bedY);
-  // Reserve y=[52 .. 258] for water + bed, leaving 35px below maxBed for S0/h0 labels
+  // Reserve y=[52 .. 252] for water + bed, leaving room below maxBed for S0/h0/L/jump labels
   const depthExp = maxDepth > res.hk * 2.4 ? 0.68 : 1.0;
   const mapDepth = (h) => Math.pow(Math.max(0, h), depthExp);
   const maxMapped = Math.max(mapDepth(maxDepth), 0.4);
-  const maxWaterRise = 258 - 54 - (maxBed - minBed);
-  const depthScale = Math.min(58, Math.max(36, maxWaterRise / maxMapped));
-  // Align maxBed to 256 (or shift so topWaterY >= 54)
-  const desiredMaxBed = Math.min(256, 54 + (maxBed - minBed) + maxMapped * depthScale);
+  const maxWaterRise = 252 - 54 - (maxBed - minBed);
+  const depthScale = Math.min(58, Math.max(34, maxWaterRise / maxMapped));
+  const desiredMaxBed = Math.min(250, 54 + (maxBed - minBed) + maxMapped * depthScale);
   const shiftY = desiredMaxBed - maxBed;
   for (let i = 0; i < bedY.length; i++) bedY[i] += shiftY;
 
   const getBedYAt = (j, t) => bedY[j] + (bedY[j + 1] - bedY[j]) * t;
   const getPt = (j, t, h) => ({
-    x: bedX[j] + reachW * t,
+    x: bedX[j] + reachWidths[j] * t,
     y: getBedYAt(j, t) - mapDepth(h) * depthScale
   });
 
   const parts = [];
-  parts.push(`<text x="14" y="20" fill="#0f172a" font-size="11.5" font-weight="700">MẶT CẮT DỌC ĐƯỜNG MẶT NƯỚC (hk = ${fmtNum(res.hk, 3)} m, Sc = ${fmtNum(res.Sk, 5)})</text>`);
+  parts.push(`<text x="14" y="20" fill="#0f172a" font-size="11.2" font-weight="700">MẶT CẮT DỌC ĐƯỜNG MẶT NƯỚC (hk = ${fmtNum(res.hk, 3)} m, Sc = ${fmtSciText(res.Sk, 2, 0.1)})</text>`);
 
   // Compact Legend
   parts.push(`<line x1="330" y1="36" x2="352" y2="36" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="4,3" />`);
@@ -98,20 +103,20 @@ export function renderOpenChannelSvg(res) {
 
   const bedPoly = [
     ...bedX.map((x, i) => `${x.toFixed(1)},${bedY[i].toFixed(1)}`),
-    `${bedX[nReaches].toFixed(1)},292`,
-    `${bedX[0].toFixed(1)},292`
+    `${bedX[nReaches].toFixed(1)},296`,
+    `${bedX[0].toFixed(1)},296`
   ].join(' ');
   parts.push(`<polygon points="${bedPoly}" fill="#f8fafc" stroke="none" />`);
 
-  // Reach vertical section lines + K & N lines + S0 vs Sc annotations below bed
+  // Reach vertical section lines + K & N lines + S0/h0/L annotations below bed
   for (let j = 0; j < nReaches; j++) {
     const r = res.reaches[j];
     if (j > 0) {
-      parts.push(`<line x1="${bedX[j].toFixed(1)}" y1="48" x2="${bedX[j].toFixed(1)}" y2="288" stroke="#94a3b8" stroke-width="1.3" />`);
+      parts.push(`<line x1="${bedX[j].toFixed(1)}" y1="48" x2="${bedX[j].toFixed(1)}" y2="294" stroke="#94a3b8" stroke-width="1.3" />`);
       const prevR = res.reaches[j - 1];
       if (prevR.slopeType === 'S' && (r.slopeType === 'M' || r.slopeType === 'C') && prevR.h0Conj && r.h0) {
         const cmpConj = prevR.h0Conj < r.h0 - 0.015 ? '<' : prevR.h0Conj > r.h0 + 0.015 ? '>' : '≈';
-        parts.push(`<text x="${bedX[j].toFixed(1)}" y="303" fill="#be123c" font-size="9.5" font-weight="700" text-anchor="middle">h₀${prevR.index}''=${fmtNum(prevR.h0Conj, 2)}m ${cmpConj} h₀${r.index}</text>`);
+        parts.push(`<text x="${bedX[j].toFixed(1)}" y="311" fill="#be123c" font-size="9.2" font-weight="700" text-anchor="middle">h''=${fmtNum(prevR.h0Conj, 2)}m ${cmpConj} h₀${r.index}</text>`);
       }
     }
     const k1 = getPt(j, 0, res.hk);
@@ -124,24 +129,26 @@ export function renderOpenChannelSvg(res) {
       parts.push(`<line x1="${n1.x.toFixed(1)}" y1="${n1.y.toFixed(1)}" x2="${n2.x.toFixed(1)}" y2="${n2.y.toFixed(1)}" stroke="#2563eb" stroke-width="1.3" stroke-dasharray="6,3" />`);
     }
 
-    // Notebook-style comparisons right under each reach bed
     const midX = (bedX[j] + bedX[j + 1]) / 2;
     const midBedY = (bedY[j] + bedY[j + 1]) / 2;
     const cmpS = r.S0 > res.Sk ? '>' : r.S0 < res.Sk ? '<' : '=';
     const cmpH = r.h0 !== null ? (r.h0 < res.hk ? '<' : r.h0 > res.hk ? '>' : '=') : '';
-    parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 15).toFixed(1)}" fill="#0f172a" font-size="10" font-weight="700" text-anchor="middle">S₀${r.index} ${cmpS} Sc (${r.slopeType})</text>`);
+    const lenLabel = r.isFinite ? `L${r.index}=${fmtNum(r.lengthM, 0)}m` : 'Rất dài';
+    parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 14).toFixed(1)}" fill="#0f172a" font-size="9.8" font-weight="700" text-anchor="middle">S₀${r.index} ${cmpS} Sc (${r.slopeType})</text>`);
     if (r.h0 !== null) {
-      parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 28).toFixed(1)}" fill="#1d4ed8" font-size="9.5" font-weight="600" text-anchor="middle">h₀${r.index}=${fmtNum(r.h0, 2)}m ${cmpH} hk</text>`);
+      parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 26).toFixed(1)}" fill="#1d4ed8" font-size="9.2" font-weight="600" text-anchor="middle">h₀${r.index}=${fmtNum(r.h0, 2)}m ${cmpH} hk • ${lenLabel}</text>`);
+    } else {
+      parts.push(`<text x="${midX.toFixed(1)}" y="${(midBedY + 26).toFixed(1)}" fill="#475569" font-size="9.2" font-weight="600" text-anchor="middle">${lenLabel}</text>`);
     }
   }
 
-  // Water surface curves
+  // Water surface curves with physically accurate GVF curvature per curve type
   const surfacePts = [];
   for (let j = 0; j < nReaches; j++) {
     const segs = res.reachSegments[j];
     if (!segs.length) continue;
 
-    const weights = segs.map((s) => (s.kind === 'jump' || s.kind === 'submerged_jump' ? 0.16 : s.kind === 'uniform' ? 0.34 : 0.38));
+    const weights = segs.map((s) => (s.kind === 'jump' || s.kind === 'submerged_jump' ? 0.17 : s.kind === 'uniform' ? 0.34 : 0.38));
     const totalW = weights.reduce((a, b) => a + b, 0);
     let tCursor = 0;
 
@@ -155,24 +162,20 @@ export function renderOpenChannelSvg(res) {
         const p0 = getPt(j, t0, seg.hStart);
         const p1 = getPt(j, t1, seg.hEnd);
         const dx = p1.x - p0.x;
-        const dy = p1.y - p0.y; // negative when rising from h1 to h2
+        const dy = p1.y - p0.y;
 
-        // Realistic hydraulic jump S-profile: steep concave toe -> rising roller face -> smooth crest at h2 (never overshoots h2)
         const cp1x = p0.x + dx * 0.42;
         const cp1y = p0.y + dy * 0.10;
         const cp2x = p0.x + dx * 0.56;
         const cp2y = p1.y - dy * 0.04;
 
-        // Sample cubic Bezier so water fill matches jump curve exactly
-        const jumpPts = [];
         for (let k = 0; k <= 10; k++) {
           const u = k / 10;
           const mu = 1 - u;
-          const jx = mu ** 3 * p0.x + 3 * mu ** 2 * u * cp1x + 3 * mu * u ** 2 * cp2x + u ** 3 * p1.x;
-          const jy = mu ** 3 * p0.y + 3 * mu ** 2 * u * cp1y + 3 * mu * u ** 2 * cp2y + u ** 3 * p1.y;
-          const pt = { x: jx, y: jy };
-          jumpPts.push(pt);
-          surfacePts.push(pt);
+          surfacePts.push({
+            x: mu ** 3 * p0.x + 3 * mu ** 2 * u * cp1x + 3 * mu * u ** 2 * cp2x + u ** 3 * p1.x,
+            y: mu ** 3 * p0.y + 3 * mu ** 2 * u * cp1y + 3 * mu * u ** 2 * cp2y + u ** 3 * p1.y
+          });
         }
 
         const dJump = `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
@@ -183,7 +186,6 @@ export function renderOpenChannelSvg(res) {
         const rollerThick = Math.min(7, Math.max(4, Math.abs(dy) * 0.22));
         const topY = Math.min(p0.y, p1.y);
 
-        // Tilted roller swirl pocket hugging the jump face (matches textbook/hand-drawn hydraulic jump)
         parts.push(`<g transform="translate(${mx.toFixed(1)}, ${(my + 2).toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
           <ellipse cx="0" cy="0" rx="${rollerLen.toFixed(1)}" ry="${rollerThick.toFixed(1)}" fill="rgba(14, 165, 233, 0.22)" stroke="#0284c7" stroke-width="1.1" stroke-dasharray="3,2" />
           <path d="M ${(-rollerLen * 0.55).toFixed(1)} 0 C ${(-rollerLen * 0.2).toFixed(1)} ${(-rollerThick * 0.9).toFixed(1)}, ${(rollerLen * 0.25).toFixed(1)} ${(rollerThick * 0.9).toFixed(1)}, ${(rollerLen * 0.55).toFixed(1)} 0" fill="none" stroke="#0369a1" stroke-width="1.1" />
@@ -191,16 +193,23 @@ export function renderOpenChannelSvg(res) {
         parts.push(`<path d="${dJump}" fill="none" stroke="#0284c7" stroke-width="2.6" stroke-linecap="round" />`);
         parts.push(`<text x="${mx.toFixed(1)}" y="${(topY - 10).toFixed(1)}" fill="#be123c" font-size="9.5" font-weight="700" text-anchor="middle">${seg.label}</text>`);
       } else {
-        const samples = 12;
+        const samples = 14;
         const pathPts = [];
         for (let k = 0; k <= samples; k++) {
           const u = k / samples;
-          const shape =
-            seg.kind === 'uniform'
-              ? u
-              : seg.kind === 'S₁'
-                ? u * u * (3 - 2 * u)
-                : Math.pow(u, 0.72);
+          let shape = u;
+          if (seg.kind === 'M₁' || seg.kind === 'M₂') {
+            // Asymptotic to h0 at upstream (u=0), curves steeper toward downstream end (u=1)
+            shape = Math.pow(u, 1.85);
+          } else if (seg.kind === 'M₃' || seg.kind === 'C₃' || seg.kind === 'H₃' || seg.kind === 'A₃') {
+            // Gently rising then curving up steeper approaching hk / jump
+            shape = Math.pow(u, 1.6);
+          } else if (seg.kind === 'S₁') {
+            shape = u * u * (3 - 2 * u);
+          } else if (seg.kind === 'S₂' || seg.kind === 'S₃') {
+            // Steep near upstream hk / entry (u=0), smoothly asymptotic to h0 at downstream (u=1)
+            shape = 1 - Math.pow(1 - u, 1.9);
+          }
           const hVal = seg.hStart + (seg.hEnd - seg.hStart) * shape;
           const pt = getPt(j, t0 + span * u, hVal);
           pathPts.push(pt);
@@ -223,11 +232,21 @@ export function renderOpenChannelSvg(res) {
     parts.splice(4, 0, `<polygon points="${waterPoly}" fill="rgba(14, 165, 233, 0.16)" stroke="none" />`);
   }
 
+  // Upstream reservoir wall if upstreamMode === 'reservoir'
+  if (res.upstreamMode === 'reservoir') {
+    const startX = bedX[0];
+    const startY = bedY[0];
+    const pTop = getPt(0, 0, res.hk * 1.45);
+    parts.push(`<polygon points="10,${pTop.y.toFixed(1)} ${startX.toFixed(1)},${pTop.y.toFixed(1)} ${startX.toFixed(1)},${startY.toFixed(1)} 10,${startY.toFixed(1)}" fill="rgba(14, 165, 233, 0.18)" stroke="none" />`);
+    parts.push(`<line x1="10" y1="${pTop.y.toFixed(1)}" x2="${startX.toFixed(1)}" y2="${pTop.y.toFixed(1)}" stroke="#0284c7" stroke-width="2" />`);
+    parts.push(`<text x="14" y="${(pTop.y - 5).toFixed(1)}" fill="#0369a1" font-size="9.5" font-weight="700">Hồ</text>`);
+  }
+
   // Downstream River drop if downstreamMode === 'river'
   if (res.downstreamMode === 'river') {
     const endX = bedX[nReaches];
     const endY = bedY[nReaches];
-    parts.push(`<line x1="${endX.toFixed(1)}" y1="48" x2="${endX.toFixed(1)}" y2="288" stroke="#94a3b8" stroke-width="1.3" />`);
+    parts.push(`<line x1="${endX.toFixed(1)}" y1="48" x2="${endX.toFixed(1)}" y2="294" stroke="#94a3b8" stroke-width="1.3" />`);
     parts.push(`<path d="M ${endX.toFixed(1)} ${endY.toFixed(1)} Q ${(endX + 18).toFixed(1)} ${(endY + 34).toFixed(1)} ${(endX + 46).toFixed(1)} ${(endY + 26).toFixed(1)}" fill="none" stroke="#0f172a" stroke-width="2.4" />`);
     parts.push(`<text x="${(endX + 26).toFixed(1)}" y="${(endY + 14).toFixed(1)}" fill="#0369a1" font-size="10.5" font-weight="700" text-anchor="middle">Sông</text>`);
   }

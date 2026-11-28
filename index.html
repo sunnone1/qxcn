@@ -22,6 +22,8 @@
       background-size: 20px 20px;
     }
     .katex { font-size: 0.94em; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     @keyframes modalPop {
       from { opacity: 0; transform: translateY(12px) scale(0.97); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -44,10 +46,10 @@
     }
   </style>
 </head>
-<body class="h-screen flex flex-col overflow-hidden">
+<body class="min-h-screen lg:h-screen flex flex-col lg:overflow-hidden">
   <!-- WELCOME NOTICE MODAL -->
-  <div id="welcome-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm">
-    <div class="modal-pop w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+  <div id="welcome-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-sm">
+    <div class="modal-pop w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-slate-200">
       <!-- Grand Hero Banner -->
       <div class="relative bg-gradient-to-br from-slate-900 via-blue-900 to-emerald-800 px-6 py-6 text-white">
         <div class="flex items-start justify-between gap-4">
@@ -103,83 +105,89 @@
   </div>
 
   <!-- TOP HEADER -->
-  <header class="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
-    <div class="flex items-center gap-2.5">
-      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-emerald-600 text-white flex items-center justify-center shadow-sm">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m-7-4l7-9 7 9M4 17h16" />
-        </svg>
-      </div>
-      <div>
-        <div class="flex items-center gap-2">
-          <h1 class="text-sm font-bold text-slate-900 leading-tight">Quần xã công nghệ</h1>
-          <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Kỹ Thuật Môi Trường</span>
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m-7-4l7-9 7 9M4 17h16" />
+          </svg>
         </div>
-        <p class="text-[11px] text-slate-500">Thủy lực • Xử lý Nước &amp; Khí thải • Tự động trình bày cách làm &amp; đối chiếu</p>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-sm font-bold text-slate-900 leading-tight">Quần xã công nghệ</h1>
+            <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Kỹ Thuật Môi Trường</span>
+          </div>
+          <p class="hidden sm:block text-[11px] text-slate-500">Thủy lực • Xử lý Nước &amp; Khí thải • Tự động trình bày cách làm &amp; đối chiếu</p>
+        </div>
       </div>
     </div>
 
-    <div id="top-domain-tabs" class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 flex-wrap">
-      <button data-domain="hydraulics" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+    <div id="top-domain-tabs" class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 overflow-x-auto no-scrollbar w-full sm:w-auto">
+      <button data-domain="hydraulics" class="domain-tab-btn shrink-0 px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
         <span>💧</span> Thủy lực
       </button>
-      <button data-domain="wastewater" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+      <button data-domain="wastewater" class="domain-tab-btn shrink-0 px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
         <span>🌊</span> Nước thải
       </button>
-      <button data-domain="waterSupply" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+      <button data-domain="waterSupply" class="domain-tab-btn shrink-0 px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
         <span>🚰</span> Nước cấp
       </button>
-      <button data-domain="airSolid" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+      <button data-domain="airSolid" class="domain-tab-btn shrink-0 px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
         <span>💨</span> Khí &amp; CTR
       </button>
-      <button data-domain="structure" class="domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+      <button data-domain="structure" class="domain-tab-btn shrink-0 px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
         <span>🏛</span> Kết cấu
       </button>
     </div>
   </header>
 
   <!-- SUB TOOLBAR -->
-  <div id="sub-toolbar" class="bg-white border-b border-slate-200 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-10">
-    <div class="flex items-center gap-2 flex-wrap">
+  <div id="sub-toolbar" class="bg-white border-b border-slate-200 px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-10">
+    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
       <div id="struct-submode-wrap" class="hidden items-center gap-1 bg-slate-100 p-0.5 rounded-md border border-slate-200">
         <button id="mode-beam-btn" class="px-2 py-0.5 rounded text-[11px] font-semibold transition text-slate-600">📏 Hệ Dầm</button>
         <button id="mode-frame-btn" class="px-2 py-0.5 rounded text-[11px] font-semibold transition bg-white text-blue-700 shadow-sm">🏛 Hệ Khung</button>
       </div>
 
-      <button id="btn-clear-workspace" class="px-2.5 py-1 rounded-md bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 text-xs font-semibold transition">
+      <button id="btn-clear-workspace" class="px-2.5 py-1.5 sm:py-1 rounded-md bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 text-xs font-semibold transition">
         🧹 Làm mới
       </button>
-      <button id="btn-export-png-top" class="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
-        <span>🖼</span> Xuất Ảnh PNG
+      <button id="btn-export-png-top" class="px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 shadow-sm transition">
+        <span>🖼</span> <span class="hidden sm:inline">Xuất Ảnh</span> PNG
       </button>
-      <button id="btn-print-pdf" class="px-3 py-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold transition">
-        In / PDF
+      <button id="btn-print-pdf" class="px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold transition">
+        PDF
       </button>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+      <div class="flex lg:hidden items-center gap-1">
+        <button id="btn-jump-inputs" class="px-2 py-1 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">📝 Nhập số</button>
+        <button id="btn-jump-result" class="px-2 py-1 rounded-md bg-sky-600 text-white text-[11px] font-bold">📐 Xem giải</button>
+      </div>
       <button id="btn-toggle-env" class="hidden px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-semibold flex items-center gap-1 transition">
         <span>🌿</span> Quy đổi tải &amp; Kiểm tra bể
       </button>
-      <div class="flex items-center bg-white border border-slate-300 rounded-md text-xs overflow-hidden">
+      <div class="hidden sm:flex items-center bg-white border border-slate-300 rounded-md text-xs overflow-hidden">
         <button id="zoom-out" class="px-2 py-1 hover:bg-slate-100 font-bold text-slate-600">−</button>
         <span id="zoom-label" class="px-2 py-1 font-semibold text-slate-700 border-x border-slate-200 min-w-[44px] text-center">100%</span>
         <button id="zoom-in" class="px-2 py-1 hover:bg-slate-100 font-bold text-slate-600">+</button>
       </div>
-      <button id="btn-download-svg" class="px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-300 text-xs font-semibold text-slate-700">
+      <button id="btn-download-svg" class="hidden sm:inline-flex px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-300 text-xs font-semibold text-slate-700">
         Tải SVG
       </button>
-      <button id="btn-show-welcome" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
-        ℹ Giới thiệu
+      <button id="btn-show-welcome" class="px-2.5 py-1.5 sm:py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+        ℹ <span class="hidden sm:inline">Giới thiệu</span>
       </button>
     </div>
   </div>
 
-  <!-- MAIN SPLIT WORKSPACE -->
-  <div class="flex-1 flex overflow-hidden relative">
-    <aside id="left-sidebar" class="w-[325px] shrink-0 bg-slate-50 border-r border-slate-200 overflow-y-auto p-3 space-y-3"></aside>
+  <!-- MAIN SPLIT WORKSPACE (Stacks cleanly on mobile, side-by-side on desktop) -->
+  <div class="flex-1 flex flex-col lg:flex-row lg:overflow-hidden relative">
+    <aside id="left-sidebar" class="w-full lg:w-[345px] shrink-0 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 lg:overflow-y-auto p-3 space-y-3"></aside>
 
-    <main id="right-workspace" class="flex-1 flex flex-col overflow-hidden bg-slate-100">
+    <main id="right-workspace" class="flex-1 flex flex-col lg:overflow-hidden bg-slate-100">
       <div id="determinacy-banner" class="hidden mx-3 mt-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold"></div>
 
       <div id="canvas-toolbar" class="hidden px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">

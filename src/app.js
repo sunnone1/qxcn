@@ -16,6 +16,7 @@ import {
 } from './env/envTools.js';
 import {
   createInitialEnvState,
+  getUnitFactor,
   renderEnvNotebookColumns,
   renderEnvSidebarHtml,
   solveActiveEnvTab
@@ -1727,6 +1728,41 @@ function downloadSchemeSvg() {
   URL.revokeObjectURL(url);
 }
 
+let lastFocusedEnvInput = null;
+
+function refreshEnvOutputOnly() {
+  const res = solveActiveEnvTab(state.domain, state.envModules);
+  const { leftHtml, rightHtml } = renderEnvNotebookColumns(state.domain, res);
+  document.getElementById('notebook-left').innerHTML = leftHtml;
+  document.getElementById('notebook-right').innerHTML = rightHtml;
+  const statusBox = document.querySelector('#left-sidebar > div:last-child');
+  if (statusBox) {
+    if (!res) {
+      statusBox.className = 'rounded-xl border border-slate-200 bg-white p-3 space-y-1';
+      statusBox.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700">3. TRẠNG THÁI</span>
+          <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600">CHỜ NHẬP SỐ LIỆU</span>
+        </div>
+        <p class="text-[11px] text-slate-500">Chọn đơn vị trực tiếp bên cạnh ô nhập (m³/s, L/s, ×10⁻³, ×10⁻⁴, ‰...) để khỏi phải tự đổi.</p>`;
+    } else {
+      const passCount = res.checks.filter((c) => c.pass).length;
+      const totalChecks = res.checks.length;
+      statusBox.className = `rounded-xl border p-3 space-y-1.5 ${res.allPass ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'}`;
+      statusBox.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold ${res.allPass ? 'text-emerald-900' : 'text-amber-900'}">3. TRẠNG THÁI ĐỐI CHIẾU</span>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${res.allPass ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
+            ${res.allPass ? `✓ ĐẠT ${passCount}/${totalChecks}` : `⚠ ${passCount}/${totalChecks} ĐẠT`}
+          </span>
+        </div>
+        <p class="text-[11px] ${res.allPass ? 'text-emerald-800' : 'text-amber-900'}">
+          ${res.allPass ? 'Tất cả thông số đều nằm trong ngưỡng tiêu chuẩn TCVN / QCVN.' : 'Có thông số vượt ngưỡng chuẩn — xem bảng đối chiếu chi tiết bên phải để điều chỉnh.'}
+        </p>`;
+    }
+  }
+}
+
 function bindEnvSidebarEvents() {
   document.querySelectorAll('.env-sub-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1737,57 +1773,79 @@ function bindEnvSidebarEvents() {
   });
 
   document.querySelectorAll('.env-field-input').forEach((el) => {
+    if (el.tagName === 'INPUT' && el.type !== 'checkbox') {
+      el.addEventListener('focus', () => {
+        lastFocusedEnvInput = el;
+      });
+    }
     const isCheckOrSelect = el.type === 'checkbox' || el.tagName === 'SELECT';
     const evtName = isCheckOrSelect ? 'change' : 'input';
     el.addEventListener(evtName, () => {
+      const curMod = state.envModules[state.domain];
       const field = el.dataset.envField;
+      curMod.units = curMod.units || {};
+      curMod.rawInputs = curMod.rawInputs || {};
       let val;
       if (el.type === 'checkbox') {
         val = el.checked;
       } else if (el.tagName === 'SELECT') {
         val = el.value;
-      } else if (el.value.trim() === '') {
-        val = undefined;
       } else {
-        const parsed = parseSmartNumber(el.value);
-        if (parsed === null) return;
-        val = parsed;
+        curMod.rawInputs[field] = el.value;
+        if (el.value.trim() === '') {
+          val = undefined;
+        } else {
+          const parsed = parseSmartNumber(el.value);
+          if (parsed === null) return;
+          val = parsed * getUnitFactor(field, curMod.units);
+        }
       }
-      state.envModules[state.domain].params[field] = val;
+      curMod.params[field] = val;
+      if (field === 'upstreamMode') {
+        curMod.params.hasGate = val === 'gate';
+      }
       if (el.dataset.rerenderSidebar === 'true') {
         renderAll();
         return;
       }
-      const res = solveActiveEnvTab(state.domain, state.envModules);
-      const { leftHtml, rightHtml } = renderEnvNotebookColumns(state.domain, res);
-      document.getElementById('notebook-left').innerHTML = leftHtml;
-      document.getElementById('notebook-right').innerHTML = rightHtml;
-      const statusBox = document.querySelector('#left-sidebar > div:last-child');
-      if (statusBox) {
-        if (!res) {
-          statusBox.className = 'rounded-xl border border-slate-200 bg-white p-3 space-y-1';
-          statusBox.innerHTML = `
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-700">3. TRẠNG THÁI</span>
-              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600">CHỜ NHẬP SỐ LIỆU</span>
-            </div>
-            <p class="text-[11px] text-slate-500">Nhập các thông số đầu vào phía trên để tự động giải và đối chiếu tiêu chuẩn.</p>`;
-        } else {
-          const passCount = res.checks.filter((c) => c.pass).length;
-          const totalChecks = res.checks.length;
-          statusBox.className = `rounded-xl border p-3 space-y-1.5 ${res.allPass ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'}`;
-          statusBox.innerHTML = `
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold ${res.allPass ? 'text-emerald-900' : 'text-amber-900'}">3. TRẠNG THÁI ĐỐI CHIẾU</span>
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${res.allPass ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
-                ${res.allPass ? `✓ ĐẠT ${passCount}/${totalChecks}` : `⚠ ${passCount}/${totalChecks} ĐẠT`}
-              </span>
-            </div>
-            <p class="text-[11px] ${res.allPass ? 'text-emerald-800' : 'text-amber-900'}">
-              ${res.allPass ? 'Tất cả thông số đều nằm trong ngưỡng tiêu chuẩn TCVN / QCVN.' : 'Có thông số vượt ngưỡng chuẩn — xem bảng đối chiếu chi tiết bên phải để điều chỉnh.'}
-            </p>`;
+      refreshEnvOutputOnly();
+    });
+  });
+
+  document.querySelectorAll('.env-unit-select').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const curMod = state.envModules[state.domain];
+      const field = sel.dataset.unitField;
+      curMod.units = curMod.units || {};
+      curMod.rawInputs = curMod.rawInputs || {};
+      curMod.units[field] = sel.value;
+      const inputEl = document.querySelector(`.env-field-input[data-env-field="${field}"]`);
+      if (inputEl && inputEl.value.trim() !== '') {
+        const parsed = parseSmartNumber(inputEl.value);
+        if (parsed !== null) {
+          curMod.params[field] = parsed * getUnitFactor(field, curMod.units);
+          refreshEnvOutputOnly();
         }
       }
+    });
+  });
+
+  document.querySelectorAll('.quick-tok-btn').forEach((btn) => {
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    btn.addEventListener('click', () => {
+      const target =
+        lastFocusedEnvInput && document.body.contains(lastFocusedEnvInput)
+          ? lastFocusedEnvInput
+          : document.querySelector('#left-sidebar input.env-field-input[type="text"]');
+      if (!target) return;
+      const tok = btn.dataset.quickToken;
+      const start = target.selectionStart ?? target.value.length;
+      const end = target.selectionEnd ?? target.value.length;
+      target.value = target.value.slice(0, start) + tok + target.value.slice(end);
+      target.focus();
+      const nextPos = start + tok.length;
+      try { target.setSelectionRange(nextPos, nextPos); } catch {}
+      target.dispatchEvent(new Event('input', { bubbles: true }));
     });
   });
 }
@@ -1897,14 +1955,17 @@ document.addEventListener('DOMContentLoaded', () => {
       initCleanStructure();
     } else {
       const sub = state.envModules[state.domain].subMode;
-      state.envModules[state.domain] = {
-        subMode: sub,
-        params: state.domain === 'hydraulics' && sub === 'open_channel'
-          ? { reachCount: 2, hasGate: false, downstreamMode: 'uniform' }
-          : {}
-      };
+      const fresh = createInitialEnvState()[state.domain];
+      fresh.subMode = sub;
+      state.envModules[state.domain] = fresh;
       renderAll();
     }
+  });
+  document.getElementById('btn-jump-inputs')?.addEventListener('click', () => {
+    document.getElementById('left-sidebar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.getElementById('btn-jump-result')?.addEventListener('click', () => {
+    document.getElementById('right-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.getElementById('left-corner-input')?.addEventListener('input', (e) => {
     state.leftCornerLabel = e.target.value;
