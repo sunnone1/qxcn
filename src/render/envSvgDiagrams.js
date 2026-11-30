@@ -456,20 +456,144 @@ export function renderWaterSupplySvg(res) {
 }
 
 export function renderAirSolidSvg(res) {
+  if (res.unitType === 'settling_chamber') {
+    const bx = 95, by = 64, bw = 270, bh = 128;
+    const trays = Math.max(1, res.N_trays || 1);
+    const trayLines = [];
+    for (let t = 1; t < trays; t++) {
+      const ty = by + (bh * t) / trays;
+      trayLines.push(`<line x1="${bx + 6}" y1="${ty.toFixed(1)}" x2="${bx + bw - 6}" y2="${ty.toFixed(1)}" stroke="#475569" stroke-width="1.6" stroke-dasharray="6,3" />`);
+    }
+    const targetH = by + Math.min(bh + 24, Math.max(18, bh * Math.pow(res.dMin_um / Math.max(1, res.d_particle_um), 2)));
+    const targetX = res.d_particle_um >= res.dMin_um ? bx + bw * Math.max(0.28, (res.dMin_um / res.d_particle_um) ** 2) : bx + bw;
+    const targetY = res.d_particle_um >= res.dMin_um ? by + bh : Math.min(by + bh - 8, by + bh * (res.d_particle_um / Math.max(1, res.dMin_um)) ** 2);
+
+    return `<svg id="scheme-svg" viewBox="0 0 560 295" class="w-full h-auto select-none">
+      <text x="14" y="20" fill="#0f172a" font-size="11.5" font-weight="700">BUỒNG LẮNG BỤI TRỌNG LỰC (${fmtNum(res.B, 1)}×${fmtNum(res.H, 1)}×${fmtNum(res.L, 1)} m${trays > 1 ? `, ${trays} tầng` : ''})</text>
+      <text x="14" y="34" fill="#0369a1" font-size="10" font-weight="600">d_min = ${fmtNum(res.dMin_um, 1)} μm • η_dòng = ${fmtNum(res.eta_laminar, 1)}% • η_rối = ${fmtNum(res.eta_turbulent, 1)}%</text>
+
+      <!-- Inlet transition & chamber box & outlet -->
+      <polygon points="48,104 ${bx},${by} ${bx},${by + bh} 48,144" fill="rgba(148,163,184,0.12)" stroke="#0f172a" stroke-width="2" />
+      <rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="rgba(14, 165, 233, 0.08)" stroke="#0f172a" stroke-width="2.4" />
+      <polygon points="${bx + bw},${by} 412,104 412,144 ${bx + bw},${by + bh}" fill="rgba(148,163,184,0.10)" stroke="#0f172a" stroke-width="2" />
+
+      <!-- 3 Dust collection hoppers -->
+      <polygon points="${bx + 6},${by + bh} ${bx + 84},${by + bh} ${bx + 62},${by + bh + 38} ${bx + 28},${by + bh + 38}" fill="rgba(120,53,15,0.12)" stroke="#334155" stroke-width="1.8" />
+      <polygon points="${bx + 96},${by + bh} ${bx + 174},${by + bh} ${bx + 152},${by + bh + 38} ${bx + 118},${by + bh + 38}" fill="rgba(120,53,15,0.12)" stroke="#334155" stroke-width="1.8" />
+      <polygon points="${bx + 186},${by + bh} ${bx + 264},${by + bh} ${bx + 242},${by + bh + 38} ${bx + 208},${by + bh + 38}" fill="rgba(120,53,15,0.12)" stroke="#334155" stroke-width="1.8" />
+      <text x="${bx + 135}" y="${by + bh + 52}" fill="#78350f" font-size="9.5" font-weight="700" text-anchor="middle">Phễu (Bunke) thu bụi</text>
+
+      ${trayLines.join('\n')}
+
+      <!-- Trajectories from top-left (Slide 37) -->
+      <line x1="${bx}" y1="${by + 2}" x2="${bx + bw * 0.56}" y2="${by + bh}" stroke="#15803d" stroke-width="1.5" stroke-dasharray="5,3" />
+      <line x1="${bx}" y1="${by + 2}" x2="${bx + bw}" y2="${by + bh}" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="6,3" />
+      <line x1="${bx}" y1="${by + 2}" x2="${bx + bw}" y2="${by + bh * 0.45}" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="2,3" />
+      <!-- Target particle highlighted trajectory -->
+      <circle cx="${targetX.toFixed(1)}" cy="${targetY.toFixed(1)}" r="4" fill="#be123c" />
+      <text x="${(bx + bw + 4).toFixed(1)}" y="${(by + bh + 3).toFixed(1)}" fill="#0f172a" font-size="9.5" font-weight="800">N</text>
+
+      <!-- Velocity vectors u & vgh on sample particle -->
+      <circle cx="${bx + 42}" cy="${by + 24}" r="4.5" fill="#0f172a" />
+      ${arrow(bx + 42, by + 24, bx + 84, by + 24, '#0284c7', 1.8)}
+      <text x="${bx + 63}" y="${by + 18}" fill="#0284c7" font-size="9.5" font-weight="700" text-anchor="middle">u=${fmtNum(res.u_actual, 2)}m/s</text>
+      ${arrow(bx + 42, by + 24, bx + 42, by + 58, '#be123c', 1.8)}
+      <text x="${bx + 48}" y="${by + 54}" fill="#be123c" font-size="9.2" font-weight="700">vgh</text>
+
+      <!-- Inlet / Outlet Gas Arrows -->
+      ${arrow(16, 124, 52, 124, '#b45309', 2)}
+      <text x="14" y="96" fill="#b45309" font-size="9.5" font-weight="700">Khí bụi</text>
+      ${arrow(404, 124, 444, 124, '#15803d', 2)}
+      <text x="418" y="96" fill="#15803d" font-size="9.5" font-weight="700">Khí ra</text>
+
+      <!-- Dimensions -->
+      ${dimLine(bx, by - 12, bx + bw, by - 12, `L = ${fmtNum(res.L, 2)} m (B = ${fmtNum(res.B, 2)} m)`, '#0f172a', -5)}
+      ${dimLine(bx - 16, by, bx - 16, by + bh, `H=${fmtNum(res.H, 2)}m`, '#0f172a', -4)}
+
+      <!-- Right Side Trajectory Legend & Summary -->
+      <rect x="448" y="56" width="104" height="156" rx="6" fill="#f8fafc" stroke="#cbd5e1" />
+      <text x="456" y="74" fill="#0f172a" font-size="9.5" font-weight="700">QUỸ ĐẠO HẠT</text>
+      <line x1="456" y1="88" x2="478" y2="88" stroke="#15803d" stroke-width="1.6" stroke-dasharray="4,2" />
+      <text x="482" y="91" fill="#334155" font-size="9">d &gt; d_min</text>
+      <line x1="456" y1="106" x2="478" y2="106" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="5,2" />
+      <text x="482" y="109" fill="#334155" font-size="9">d = d_min</text>
+      <line x1="456" y1="124" x2="478" y2="124" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="2,2" />
+      <text x="482" y="127" fill="#334155" font-size="9">d &lt; d_min</text>
+      <circle cx="467" cy="142" r="3.5" fill="#be123c" />
+      <text x="482" y="145" fill="#be123c" font-size="9" font-weight="700">d=${fmtNum(res.d_particle_um, 0)}μm</text>
+      <line x1="456" y1="158" x2="544" y2="158" stroke="#e2e8f0" />
+      <text x="456" y="174" fill="#475569" font-size="9">t₁ = ${fmtNum(res.t1_s, 1)} s</text>
+      <text x="456" y="189" fill="#475569" font-size="9">t₂ = ${fmtNum(res.t2_s, 1)} s</text>
+      <text x="456" y="204" fill="#0369a1" font-size="9" font-weight="700">ΔP ≈ ${fmtNum(res.dP_Pa, 0)} Pa</text>
+    </svg>`;
+  }
+
   if (res.unitType === 'cyclone') {
-    return `<svg id="scheme-svg" viewBox="0 0 560 285" class="w-full h-auto select-none">
-      <text x="16" y="22" fill="#0f172a" font-size="12" font-weight="700">CẤU TẠO CYCLONE LỌC BỤI (D = ${res.D_mm} mm, η = ${fmtNum(res.eta_d, 1)}%)</text>
-      <polygon points="210,75 330,75 330,155 288,245 252,245 210,155" fill="rgba(148, 163, 184, 0.16)" stroke="#0f172a" stroke-width="2.4" />
-      <rect x="130" y="75" width="80" height="36" fill="rgba(245, 158, 11, 0.22)" stroke="#0f172a" stroke-width="2" />
-      ${arrow(105, 93, 185, 93, '#b45309', 2.2)}
-      <text x="112" y="68" fill="#b45309" font-size="10.5" font-weight="700">Khí bụi vào (v=${fmtNum(res.vIn_actual, 1)} m/s)</text>
-      <rect x="242" y="42" width="56" height="82" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
-      ${arrow(270, 90, 270, 26, '#15803d', 2.2)}
-      <text x="310" y="45" fill="#15803d" font-size="10.5" font-weight="700">Khí sạch ra (Do=${fmtNum(res.Do * 1000, 0)}mm)</text>
-      ${arrow(270, 245, 270, 274, '#78350f', 2)}
-      <text x="284" y="268" fill="#78350f" font-size="10.5" font-weight="700">Bụi thu hồi (d₅₀=${fmtNum(res.d50_um, 1)}μm)</text>
-      ${dimLine(365, 75, 365, 245, `H = ${fmtNum(res.H_total, 2)} m`, '#0f172a', 8)}
-      ${dimLine(210, 148, 330, 148, `D=${res.D_mm}mm`, '#0f172a', 14)}
+    // Mini Grade-Efficiency Curve points eta(dp) = 100 / (1 + (d50/dp)^2)
+    const gx = 376, gy = 216, gw = 166, gh = 132;
+    const maxDp = Math.max(res.d50_um * 3.5, res.d_particle_um * 1.4, 20);
+    const toGx = (dp) => gx + (dp / maxDp) * gw;
+    const toGy = (eta) => gy - (eta / 100) * gh;
+    const curvePts = [];
+    for (let k = 0; k <= 24; k++) {
+      const dp = (maxDp * k) / 24;
+      const eta = dp > 0 ? 100 / (1 + Math.pow(res.d50_um / dp, 2)) : 0;
+      curvePts.push(`${k === 0 ? 'M' : 'L'} ${toGx(dp).toFixed(1)} ${toGy(eta).toFixed(1)}`);
+    }
+    const d50x = toGx(res.d50_um), d50y = toGy(50);
+    const tpx = toGx(res.d_particle_um), tpy = toGy(res.eta_d);
+
+    return `<svg id="scheme-svg" viewBox="0 0 560 295" class="w-full h-auto select-none">
+      <text x="14" y="20" fill="#0f172a" font-size="11.5" font-weight="700">CẤU TẠO XYCLON (Dc = ${res.D_mm} mm${res.N_parallel > 1 ? ` × ${res.N_parallel} nhánh` : ''}, η = ${fmtNum(res.eta_d, 1)}%)</text>
+
+      <!-- Cyclone body & cone (Slide 57 nomenclature) -->
+      <polygon points="154,68 258,68 258,148 222,238 190,238 154,148" fill="rgba(148, 163, 184, 0.14)" stroke="#0f172a" stroke-width="2.2" />
+      <!-- Inlet duct Hc x Bc -->
+      <rect x="92" y="68" width="62" height="34" fill="rgba(245, 158, 11, 0.2)" stroke="#0f172a" stroke-width="1.9" />
+      ${arrow(60, 85, 128, 85, '#b45309', 2)}
+      <text x="20" y="60" fill="#b45309" font-size="9.5" font-weight="700">Khí vào (v=${fmtNum(res.vIn_actual, 1)}m/s)</text>
+      <text x="122" y="114" fill="#475569" font-size="8.8" font-weight="600" text-anchor="middle">Hc×Bc=${fmtNum(res.a * 1000, 0)}×${fmtNum(res.b * 1000, 0)}</text>
+
+      <!-- Exit vortex finder tube De, Sc -->
+      <rect x="180" y="38" width="52" height="72" fill="#ffffff" stroke="#0f172a" stroke-width="1.9" />
+      ${arrow(206, 86, 206, 24, '#15803d', 2)}
+      <text x="238" y="42" fill="#15803d" font-size="9.5" font-weight="700">Khí ra De=${fmtNum(res.Do * 1000, 0)}mm</text>
+
+      <!-- Outer descending spiral & inner ascending spiral hint -->
+      <path d="M 164 118 C 198 128, 248 126, 246 144 C 244 162, 168 164, 174 180 C 180 194, 232 192, 224 206" fill="none" stroke="#0284c7" stroke-width="1.3" stroke-dasharray="3,2" />
+      <path d="M 206 206 C 194 188, 218 166, 206 144 C 196 126, 214 114, 206 96" fill="none" stroke="#15803d" stroke-width="1.3" stroke-dasharray="2,2" />
+
+      <!-- Dust discharge -->
+      ${arrow(206, 238, 206, 268, '#78350f', 2)}
+      <text x="206" y="282" fill="#78350f" font-size="9.5" font-weight="700" text-anchor="middle">Bụi thu hồi (d₅₀ = ${fmtNum(res.d50_um, 2)} μm)</text>
+
+      <!-- Slide 57 dimensions Lc, Zc, Dc, Sc -->
+      ${dimLine(276, 68, 276, 148, `Lc=${fmtNum(res.H_cyl, 2)}m`, '#475569', 5)}
+      ${dimLine(276, 148, 276, 238, `Zc=${fmtNum(res.H_cone, 2)}m`, '#475569', 5)}
+      ${dimLine(326, 68, 326, 238, `H=${fmtNum(res.H_total, 2)}m`, '#0f172a', 5)}
+      ${dimLine(154, 142, 258, 142, `Dc=${res.D_mm}`, '#0f172a', 12)}
+
+      <!-- Right Panel: Size-Efficiency Curve (Slide 71) -->
+      <rect x="352" y="54" width="200" height="202" rx="6" fill="#f8fafc" stroke="#cbd5e1" />
+      <text x="452" y="70" fill="#0f172a" font-size="9.5" font-weight="700" text-anchor="middle">ĐƯỜNG CONG HIỆU SUẤT η(d)</text>
+      <line x1="${gx}" y1="${gy - gh}" x2="${gx}" y2="${gy}" stroke="#334155" stroke-width="1.4" />
+      <line x1="${gx}" y1="${gy}" x2="${gx + gw}" y2="${gy}" stroke="#334155" stroke-width="1.4" />
+      <line x1="${gx}" y1="${toGy(100)}" x2="${gx + gw}" y2="${toGy(100)}" stroke="#94a3b8" stroke-dasharray="4,3" />
+      <text x="${gx - 4}" y="${toGy(100) + 3}" fill="#475569" font-size="8.5" text-anchor="end">100%</text>
+      <text x="${gx - 4}" y="${toGy(50) + 3}" fill="#475569" font-size="8.5" text-anchor="end">50%</text>
+      <text x="${gx + gw}" y="${gy + 14}" fill="#475569" font-size="8.5" text-anchor="end">dp (μm)</text>
+      <path d="${curvePts.join(' ')}" fill="none" stroke="#0284c7" stroke-width="2.2" />
+
+      <!-- d50 cut point -->
+      <line x1="${gx}" y1="${d50y.toFixed(1)}" x2="${d50x.toFixed(1)}" y2="${d50y.toFixed(1)}" stroke="#64748b" stroke-dasharray="2,2" />
+      <line x1="${d50x.toFixed(1)}" y1="${d50y.toFixed(1)}" x2="${d50x.toFixed(1)}" y2="${gy}" stroke="#64748b" stroke-dasharray="2,2" />
+      <circle cx="${d50x.toFixed(1)}" cy="${d50y.toFixed(1)}" r="3.5" fill="#0f172a" />
+      <text x="${(d50x + 4).toFixed(1)}" y="${(d50y + 10).toFixed(1)}" fill="#0f172a" font-size="8.5" font-weight="700">d₅₀=${fmtNum(res.d50_um, 1)}</text>
+
+      <!-- Target dp point -->
+      <circle cx="${tpx.toFixed(1)}" cy="${tpy.toFixed(1)}" r="4" fill="#be123c" stroke="#ffffff" stroke-width="1" />
+      <text x="${Math.min(gx + gw - 4, tpx).toFixed(1)}" y="${Math.max(gy - gh + 10, tpy - 7).toFixed(1)}" fill="#be123c" font-size="8.5" font-weight="700" text-anchor="middle">${fmtNum(res.eta_d, 1)}%</text>
+      <text x="452" y="246" fill="#0369a1" font-size="9" font-weight="600" text-anchor="middle">ΔP = ${fmtNum(res.dP_Pa, 0)} Pa • η_rối = ${fmtNum(res.eta_turbulent, 1)}%</text>
     </svg>`;
   }
 

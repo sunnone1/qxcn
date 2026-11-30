@@ -558,7 +558,9 @@ export function solveOpenChannel(params) {
         const targetNearA = hStartA - Math.min(0.015, Math.abs(hStartA - hkBridge) * 0.15);
         const mA = rA.isFinite ? marchGvfCurve(hkBridge, targetNearA, Q, rA.b, m, n, rA.S0, alpha, rA.lengthM, rA.hk) : { reached: rA.allowsUniform, hEnd: (hStartA + hkBridge) / 2 };
         if (rA.lengthMode === 'short' || (rA.isFinite && !mA.reached)) {
-          const hTop = rA.isShort ? (hStartA + hkBridge) * 0.55 : mA.hEnd;
+          const prevEnd = reachSegments[j].length ? reachSegments[j][reachSegments[j].length - 1].hEnd : null;
+          const hasUniform = reachSegments[j].some((s) => s.kind === 'uniform');
+          const hTop = !hasUniform && prevEnd !== null ? prevEnd : rA.isShort ? (hStartA + hkBridge) * 0.55 : mA.hEnd;
           replaceUniformWithCurve(reachSegments[j], cA, hTop, hkBridge);
           if (flowChain[flowChain.length - 1]?.startsWith('đđ')) flowChain.pop();
           pushChain(cA);
@@ -595,7 +597,9 @@ export function solveOpenChannel(params) {
           const targetNearA = h0A + (h0B > h0A ? 1 : -1) * Math.min(0.015, Math.abs(h0B - h0A) * 0.15);
           const mA = rA.isFinite ? marchGvfCurve(h0B, targetNearA, Q, rA.b, m, n, rA.S0, alpha, rA.lengthM, rA.hk) : { reached: rA.allowsUniform, hEnd: (h0A + h0B) / 2 };
           if (rA.lengthMode === 'short' || (rA.isFinite && !mA.reached)) {
-            const hTop = rA.isShort ? (h0A + h0B) * 0.5 : mA.hEnd;
+            const prevEnd = reachSegments[j].length ? reachSegments[j][reachSegments[j].length - 1].hEnd : null;
+            const hasUniform = reachSegments[j].some((s) => s.kind === 'uniform');
+            const hTop = !hasUniform && prevEnd !== null ? prevEnd : rA.isShort ? (h0A + h0B) * 0.5 : mA.hEnd;
             replaceUniformWithCurve(reachSegments[j], cA, hTop, h0B);
             if (flowChain[flowChain.length - 1]?.startsWith('đđ')) flowChain.pop();
             pushChain(cA);
@@ -742,7 +746,11 @@ export function solveOpenChannel(params) {
           subEntryShort = null;
         } else if (resolvedCase === 'after') {
           const cB = curveName(rB.slopeType, hExitA, hTargetB, rB.hk);
-          const hPreJump = hJumpOnBFrom < rB.hk ? hJumpOnBFrom : rB.hk * 0.82;
+          let hPreJump = hJumpOnBFrom < rB.hk ? hJumpOnBFrom : rB.hk * 0.82;
+          // Ensure M3/C3 rises downstream rather than dropping below entry depth (e.g. forced Câu 2 override)
+          if (hExitA < rB.hk - 0.03 && hPreJump <= hExitA + 0.02) {
+            hPreJump = Math.min(rB.hk * 0.88, hExitA + (rB.hk - hExitA) * 0.45);
+          }
           reachSegments[j + 1].push({ kind: cB, hStart: hExitA, hEnd: hPreJump, label: cB });
           reachSegments[j + 1].push({ kind: 'jump', hStart: hPreJump, hEnd: hTargetB, label: 'nước nhảy' });
           pushChain(cB);

@@ -21,6 +21,7 @@ import {
   renderEnvSidebarHtml,
   solveActiveEnvTab
 } from './env/envNotebook.js';
+import { SCAN_TARGETS, buildGeminiVisionPrompt, extractProblemFromText } from './env/problemScanner.js';
 
 const state = {
   domain: 'hydraulics', // 'hydraulics' | 'wastewater' | 'waterSupply' | 'airSolid' | 'structure'
@@ -216,7 +217,7 @@ function splitMemberAt(memberId, distA) {
   const geom = memberGeometry(mem, nodeMap);
   if (!geom) return;
   if (!(distA > 1e-4 && distA < geom.L - 1e-4)) {
-    alert(`Khoảng cách a phải nằm trong (0; ${fmtNum(geom.L)} m).`);
+    showToast(`Khoảng cách a phải nằm trong (0; ${fmtNum(geom.L)} m).`);
     return;
   }
   const ratio = distA / geom.L;
@@ -292,7 +293,7 @@ function insertBeamNodeAtX(targetX) {
     return u && v && targetX > Math.min(u.x, v.x) + 1e-4 && targetX < Math.max(u.x, v.x) - 1e-4;
   });
   if (!host) {
-    alert('Tọa độ x phải nằm trong phạm vi chiều dài dầm hiện tại.');
+    showToast('Tọa độ x phải nằm trong phạm vi chiều dài dầm hiện tại.');
     return;
   }
   const u = nodeMap.get(host.startNodeId);
@@ -1643,7 +1644,8 @@ function renderEnvDrawer() {
     const syncPipe = () => {
       state.envPipe.materialId = document.getElementById('env-pipe-mat').value;
       state.envPipe.dnMm = Number(document.getElementById('env-pipe-dn').value) || 300;
-      state.envPipe.fillRatio = Number(document.getElementById('env-pipe-fill').value) || 1;
+      const rawFill = Number(document.getElementById('env-pipe-fill').value);
+      state.envPipe.fillRatio = Number.isFinite(rawFill) ? rawFill : 1;
       state.envPipe.supportSpacingM = Number(document.getElementById('env-pipe-span').value) || 4;
       state.envPipe.loadFactor = Number(document.getElementById('env-pipe-gf').value) || 1.15;
       renderEnvDrawer();
@@ -1696,11 +1698,22 @@ function updateZoomUI() {
   wrap.style.transform = `scale(${state.zoom / 100})`;
 }
 
+let toastTimer = null;
+function showToast(message) {
+  const toast = document.getElementById('app-toast');
+  const msgEl = document.getElementById('app-toast-msg');
+  if (!toast || !msgEl) return;
+  msgEl.textContent = message;
+  toast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.add('hidden'), 3600);
+}
+
 async function exportNotebookPng() {
   const sheet = document.getElementById('notebook-sheet');
   const wrap = document.getElementById('notebook-zoom-wrap');
   if (!sheet || !window.html2canvas) {
-    alert('Thư viện xuất PNG đang tải hoặc chưa sẵn sàng. Bạn có thể dùng In / PDF.');
+    showToast('Thư viện xuất PNG đang tải hoặc chưa sẵn sàng. Bạn có thể dùng In / PDF.');
     return;
   }
   const prevTransform = wrap.style.transform;
@@ -1929,6 +1942,7 @@ function renderAll() {
   renderSidebar(solved);
   renderNotebook(solved);
   if (state.envOpen) renderEnvDrawer();
+  updateMobileResultBadge(Boolean(solved?.reactionRes?.ok));
   updateZoomUI();
 }
 
@@ -1960,8 +1974,8 @@ function setDomain(newDomain) {
   document.querySelectorAll('.domain-tab-btn').forEach((btn) => {
     const active = btn.dataset.domain === newDomain;
     btn.className = active
-      ? 'domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 bg-white text-blue-700 shadow-sm border border-blue-200'
-      : 'domain-tab-btn px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900';
+      ? 'domain-tab-btn shrink-0 px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 bg-white text-blue-700 shadow-sm border border-blue-200'
+      : 'domain-tab-btn shrink-0 px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900';
   });
 
   updateToolbarVisibility();
@@ -1995,14 +2009,228 @@ function setMode(newMode) {
 function closeWelcomeModal() {
   const modal = document.getElementById('welcome-modal');
   const chk = document.getElementById('chk-hide-welcome');
-  if (chk?.checked) {
-    try { localStorage.setItem('qxcn_hide_welcome', '1'); } catch {}
-  }
+  try {
+    if (chk?.checked) localStorage.setItem('qxcn_hide_welcome', '1');
+    else localStorage.removeItem('qxcn_hide_welcome');
+  } catch {}
   modal?.classList.add('hidden');
 }
 
 function openWelcomeModal() {
-  document.getElementById('welcome-modal')?.classList.remove('hidden');
+  const modal = document.getElementById('welcome-modal');
+  const chk = document.getElementById('chk-hide-welcome');
+  if (chk) {
+    try { chk.checked = localStorage.getItem('qxcn_hide_welcome') === '1'; } catch {}
+  }
+  modal?.classList.remove('hidden');
+}
+
+// --- ONE-TAP CAMERA / IMAGE PROBLEM SCANNER ---
+let scanExtractState = null;
+
+function setScanStatus(msg, isError = false) {
+  const el = document.getElementById('scan-status');
+  if (!el) return;
+  if (!msg) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.classList.remove('hidden');
+  el.className = `rounded-lg border px-3 py-2 text-[11px] font-medium ${
+    isError ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-blue-200 bg-blue-50 text-blue-900'
+  }`;
+  el.textContent = msg;
+}
+
+function renderScanPreview() {
+  const sel = document.getElementById('scan-target-select');
+  const previewEl = document.getElementById('scan-fields-preview');
+  const applyBtn = document.getElementById('btn-scan-apply');
+  if (!sel || !previewEl || !applyBtn) return;
+
+  if (!sel.options.length) {
+    sel.innerHTML = SCAN_TARGETS.map((t) => `<option value="${t.domain}:${t.subMode}">${t.label}</option>`).join('');
+  }
+
+  if (!scanExtractState || !scanExtractState.matchedFields.length) {
+    previewEl.innerHTML = '<div class="italic text-slate-400">Chưa có số liệu được lọc. Hãy chụp ảnh hoặc dán nội dung đề bài.</div>';
+    applyBtn.disabled = true;
+    return;
+  }
+
+  sel.value = `${scanExtractState.domain}:${scanExtractState.subMode}`;
+  const targetMeta = SCAN_TARGETS.find((t) => t.domain === scanExtractState.domain && t.subMode === scanExtractState.subMode);
+  previewEl.innerHTML = scanExtractState.matchedFields
+    .map(
+      (f, idx) => `
+      <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded px-2.5 py-1.5">
+        <div class="min-w-0">
+          <div class="font-semibold text-slate-800 truncate">${targetMeta?.fields[f.key] || f.label || f.key}</div>
+          ${f.sourceSnippet ? `<div class="text-[10px] text-slate-400 truncate">Đọc từ: "${f.sourceSnippet}"</div>` : ''}
+        </div>
+        <input data-scan-idx="${idx}" type="text" value="${scanExtractState.rawInputs[f.key] ?? f.value}"
+          class="scan-edited-val w-24 shrink-0 text-right font-mono font-bold text-blue-800 border border-slate-300 rounded px-1.5 py-1 text-xs bg-slate-50" />
+      </div>`
+    )
+    .join('');
+
+  previewEl.querySelectorAll('.scan-edited-val').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const idx = Number(inp.dataset.scanIdx);
+      const item = scanExtractState?.matchedFields[idx];
+      if (!item) return;
+      const raw = inp.value.trim();
+      scanExtractState.rawInputs[item.key] = raw;
+      const parsed = parseSmartNumber(raw);
+      scanExtractState.params[item.key] = parsed !== null ? parsed : raw;
+    });
+  });
+
+  applyBtn.disabled = false;
+}
+
+function runTextScanExtraction(text, overrideTarget = null, forceTarget = false) {
+  const hint = overrideTarget || {
+    domain: state.domain === 'structure' ? 'airSolid' : state.domain,
+    subMode: state.envModules[state.domain]?.subMode || 'settling_chamber'
+  };
+  scanExtractState = extractProblemFromText(text, hint, forceTarget);
+  renderScanPreview();
+}
+
+async function ensureTesseractLoaded() {
+  if (window.Tesseract) return window.Tesseract;
+  await new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    sc.onload = resolve;
+    sc.onerror = () => reject(new Error('Không tải được bộ nhận diện ảnh OCR.'));
+    document.head.appendChild(sc);
+  });
+  return window.Tesseract;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      resolve({ dataUrl: res, base64: res.split(',')[1] || '', mimeType: file.type || 'image/jpeg' });
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleScanImageFile(file) {
+  if (!file) return;
+  const { dataUrl, base64, mimeType } = await fileToBase64(file);
+  const imgWrap = document.getElementById('scan-img-wrap');
+  const imgEl = document.getElementById('scan-img-preview');
+  if (imgEl && imgWrap) {
+    imgEl.src = dataUrl;
+    imgWrap.classList.remove('hidden');
+  }
+
+  let geminiKey = '';
+  try { geminiKey = (localStorage.getItem('qxcn_gemini_key') || '').trim(); } catch {}
+
+  if (geminiKey) {
+    try {
+      setScanStatus('Đang đọc ảnh bằng Gemini Vision...');
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: buildGeminiVisionPrompt() },
+                { inline_data: { mime_type: mimeType, data: base64 } }
+              ]
+            }]
+          })
+        }
+      );
+      if (resp.ok) {
+        const data = await resp.json();
+        const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const cleaned = rawJson.replace(/```json|```/g, '').trim();
+        const parsed = JSON.parse(cleaned);
+        if (parsed?.domain && parsed?.subMode && parsed?.params) {
+          const targetMeta = SCAN_TARGETS.find((t) => t.domain === parsed.domain && t.subMode === parsed.subMode) || SCAN_TARGETS[0];
+          const matchedFields = [];
+          const rawInputs = {};
+          for (const [k, v] of Object.entries(parsed.params)) {
+            if (v !== null && v !== undefined && v !== '') {
+              rawInputs[k] = typeof v === 'number' ? String(v).replace('.', ',') : String(v);
+              matchedFields.push({ key: k, label: targetMeta.fields[k] || k, value: v, sourceSnippet: 'Gemini Vision' });
+            }
+          }
+          scanExtractState = { domain: targetMeta.domain, subMode: targetMeta.subMode, label: targetMeta.label, params: parsed.params, rawInputs, matchedFields };
+          renderScanPreview();
+          setScanStatus(`Đã nhận diện xong ${matchedFields.length} thông số bằng Gemini Vision.`);
+          return;
+        }
+      }
+    } catch {
+      // Fallback transparently to local browser OCR
+    }
+  }
+
+  try {
+    setScanStatus('Đang tải bộ nhận diện chữ OCR và đọc đề bài (0%)...');
+    const Tesseract = await ensureTesseractLoaded();
+    const result = await Tesseract.recognize(dataUrl, 'vie+eng', {
+      logger: (m) => {
+        if (m.status === 'recognizing text') {
+          setScanStatus(`Đang đọc đề bài trên ảnh (${Math.round((m.progress || 0) * 100)}%)...`);
+        }
+      }
+    });
+    const text = result?.data?.text || '';
+    const txtEl = document.getElementById('scan-raw-text');
+    if (txtEl) txtEl.value = text.trim();
+    runTextScanExtraction(text);
+    const cnt = scanExtractState?.matchedFields?.length || 0;
+    setScanStatus(cnt ? `Đã tự động lọc được ${cnt} thông số từ ảnh.` : 'Đã đọc ảnh nhưng chưa bắt được số rõ ràng — bạn có thể chỉnh nhẹ chữ ở ô dưới rồi bấm Lọc lại.', cnt === 0);
+  } catch (err) {
+    setScanStatus(err?.message || 'Không thể đọc ảnh. Bạn có thể dán trực tiếp nội dung đề bài vào ô văn bản.', true);
+  }
+}
+
+function openScanModal() {
+  const modal = document.getElementById('scan-modal');
+  const keyInput = document.getElementById('scan-gemini-key');
+  if (keyInput) {
+    try { keyInput.value = localStorage.getItem('qxcn_gemini_key') || ''; } catch {}
+  }
+  renderScanPreview();
+  modal?.classList.remove('hidden');
+}
+
+function closeScanModal() {
+  document.getElementById('scan-modal')?.classList.add('hidden');
+}
+
+function applyScannedProblem() {
+  if (!scanExtractState || !state.envModules[scanExtractState.domain]) return;
+  const { domain, subMode, params, rawInputs, label } = scanExtractState;
+  const fresh = createInitialEnvState()[domain];
+  fresh.subMode = subMode;
+  fresh.params = { ...fresh.params, ...params };
+  fresh.rawInputs = { ...fresh.rawInputs, ...rawInputs };
+  if (params.upstreamMode) {
+    fresh.params.hasGate = params.upstreamMode === 'gate' || params.upstreamMode === 'gate_B';
+  }
+  state.envModules[domain] = fresh;
+  closeScanModal();
+  setDomain(domain);
+  if (window.innerWidth < 1024) {
+    setMobileTab('result');
+  }
+  showToast(`Đã tự điền ${Object.keys(params).length} thông số vào ${label}.`);
 }
 
 // Bootstrap global listeners
@@ -2050,12 +2278,83 @@ document.addEventListener('DOMContentLoaded', () => {
     renderEnvDrawer();
   });
 
-  // Welcome Modal listeners
+  // Welcome Modal & Toast listeners
   document.getElementById('btn-start-welcome')?.addEventListener('click', closeWelcomeModal);
   document.getElementById('btn-close-welcome-x')?.addEventListener('click', closeWelcomeModal);
   document.getElementById('btn-show-welcome')?.addEventListener('click', openWelcomeModal);
   document.getElementById('welcome-modal')?.addEventListener('click', (e) => {
     if (e.target.id === 'welcome-modal') closeWelcomeModal();
+  });
+  document.getElementById('app-toast-close')?.addEventListener('click', () => {
+    document.getElementById('app-toast')?.classList.add('hidden');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const wModal = document.getElementById('welcome-modal');
+      const sModal = document.getElementById('scan-modal');
+      if (sModal && !sModal.classList.contains('hidden')) closeScanModal();
+      else if (wModal && !wModal.classList.contains('hidden')) closeWelcomeModal();
+    }
+  });
+
+  // One-Tap Camera / Problem Scanner listeners
+  document.getElementById('btn-open-scanner')?.addEventListener('click', openScanModal);
+  document.getElementById('btn-close-scan-x')?.addEventListener('click', closeScanModal);
+  document.getElementById('btn-scan-cancel')?.addEventListener('click', closeScanModal);
+  document.getElementById('scan-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'scan-modal') closeScanModal();
+  });
+  document.getElementById('btn-scan-camera')?.addEventListener('click', () => {
+    document.getElementById('scan-file-input')?.click();
+  });
+  document.getElementById('btn-scan-gallery')?.addEventListener('click', () => {
+    document.getElementById('scan-gallery-input')?.click();
+  });
+  document.getElementById('scan-file-input')?.addEventListener('change', (e) => {
+    handleScanImageFile(e.target.files?.[0]);
+    e.target.value = '';
+  });
+  document.getElementById('scan-gallery-input')?.addEventListener('change', (e) => {
+    handleScanImageFile(e.target.files?.[0]);
+    e.target.value = '';
+  });
+  document.getElementById('scan-raw-text')?.addEventListener('input', (e) => {
+    runTextScanExtraction(e.target.value);
+  });
+  document.getElementById('btn-scan-reparse')?.addEventListener('click', () => {
+    const val = document.getElementById('scan-raw-text')?.value || '';
+    const selVal = document.getElementById('scan-target-select')?.value || '';
+    const [d, s] = selVal.split(':');
+    runTextScanExtraction(val, d && s ? { domain: d, subMode: s } : null, Boolean(d && s));
+  });
+  document.getElementById('scan-target-select')?.addEventListener('change', (e) => {
+    const [d, s] = String(e.target.value || '').split(':');
+    const txt = document.getElementById('scan-raw-text')?.value || '';
+    if (d && s) runTextScanExtraction(txt, { domain: d, subMode: s }, true);
+  });
+  document.getElementById('btn-scan-apply')?.addEventListener('click', applyScannedProblem);
+  document.getElementById('btn-save-gemini-key')?.addEventListener('click', () => {
+    const val = document.getElementById('scan-gemini-key')?.value?.trim() || '';
+    try {
+      if (val) localStorage.setItem('qxcn_gemini_key', val);
+      else localStorage.removeItem('qxcn_gemini_key');
+    } catch {}
+    showToast(val ? 'Đã lưu Gemini API Key cục bộ.' : 'Đã xóa Gemini API Key.');
+  });
+  document.addEventListener('paste', (e) => {
+    const sModal = document.getElementById('scan-modal');
+    if (!sModal || sModal.classList.contains('hidden')) return;
+    const items = e.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type?.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          handleScanImageFile(file);
+        }
+        break;
+      }
+    }
   });
 
   try {

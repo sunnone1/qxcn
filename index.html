@@ -30,7 +30,7 @@
     }
     .modal-pop { animation: modalPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     @media print {
-      header, #sub-toolbar, #left-sidebar, #canvas-toolbar, #env-drawer, #welcome-modal, .no-print {
+      header, #sub-toolbar, #left-sidebar, #canvas-toolbar, #env-drawer, #welcome-modal, #scan-modal, #btn-open-scanner, #app-toast, .no-print {
         display: none !important;
       }
       #right-workspace {
@@ -48,56 +48,192 @@
 </head>
 <body class="min-h-screen lg:h-screen flex flex-col lg:overflow-hidden">
   <!-- WELCOME NOTICE MODAL -->
-  <div id="welcome-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-sm">
-    <div class="modal-pop w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-slate-200">
-      <!-- Grand Hero Banner -->
-      <div class="relative bg-gradient-to-br from-slate-900 via-blue-900 to-emerald-800 px-6 py-6 text-white">
-        <div class="flex items-start justify-between gap-4">
-          <div class="space-y-1.5">
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[11px] font-semibold tracking-wide">
-              <span>🌿</span> NỀN TẢNG KỸ THUẬT MÔI TRƯỜNG &amp; THỦY LỰC
+  <div id="welcome-modal" role="dialog" aria-modal="true" aria-labelledby="welcome-modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/50 backdrop-blur-[2px]">
+    <div class="modal-pop w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-xl bg-white shadow-xl border border-slate-300 border-t-[3px] border-t-blue-700">
+      <!-- Crisp Technical Header -->
+      <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-start justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-lg bg-white border border-slate-300 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M6 16l4-10 4 6 4-8" />
+            </svg>
+          </div>
+          <div>
+            <div class="text-[10.5px] font-mono font-semibold uppercase tracking-wider text-slate-500">
+              KỸ THUẬT MÔI TRƯỜNG · THỦY LỰC · KẾT CẤU
             </div>
-            <h2 class="text-2xl font-extrabold tracking-tight">Chào mừng đến với Quần xã công nghệ</h2>
-            <p class="text-xs text-blue-100 leading-relaxed max-w-xl">
-              Không gian tính toán kỹ thuật sạch, không dữ liệu rác — tự động trình bày <b>cách làm từng bước (KaTeX)</b>, vẽ <b>sơ đồ kỹ thuật SVG</b>, đối chiếu chuẩn <b>TCVN / QCVN</b> và xuất bản báo cáo PNG / PDF.
+            <h2 id="welcome-modal-title" class="text-lg font-bold text-slate-900 tracking-tight leading-snug">
+              Quần xã công nghệ
+            </h2>
+            <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
+              Không gian tính toán sạch không dữ liệu mẫu — trình bày công thức KaTeX từng bước, dựng sơ đồ kỹ thuật SVG, đối chiếu TCVN / QCVN và xuất bản báo cáo.
             </p>
           </div>
-          <button id="btn-close-welcome-x" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm font-bold shrink-0 transition">✕</button>
         </div>
+        <button id="btn-close-welcome-x" type="button" aria-label="Đóng thông báo" class="w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 flex items-center justify-center text-sm font-semibold shrink-0 transition">✕</button>
       </div>
 
-      <!-- Core Modules Overview -->
-      <div class="p-6 space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 space-y-0.5">
-            <div class="font-bold text-sky-900">💧 Thủy lực Công trình &amp; Ống</div>
-            <p class="text-[11px] text-slate-600">Kênh hở 1–3 đoạn (<i>h</i><sub>k</sub>, <i>S</i><sub>c</sub>, <i>h</i><sub>0</sub>, nước nhảy, chuỗi đường mặt nước), ống tự chảy Manning, ống đẩy &amp; chọn bơm.</p>
+      <!-- Structured Engineering Modules List -->
+      <div class="p-5 space-y-4">
+        <div class="rounded-lg border border-slate-200 divide-y divide-slate-200 bg-white text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+            <div class="p-3 space-y-1">
+              <div class="flex items-center gap-1.5 font-semibold text-slate-900">
+                <span class="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0"></span>
+                <span>Thủy lực Công trình &amp; Ống</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">Kênh hở 1–3 đoạn (<i>h</i><sub>k</sub>, <i>S</i><sub>c</sub>, <i>h</i><sub>0</sub>, nước nhảy, chuỗi đường mặt nước), ống tự chảy Manning, ống đẩy &amp; bơm.</p>
+            </div>
+            <div class="p-3 space-y-1">
+              <div class="flex items-center gap-1.5 font-semibold text-slate-900">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span>
+                <span>Công nghệ XL Nước thải &amp; Cấp</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">Bể Aerotank, Điều hòa, Lắng đợt II, Tạo bông – Lắng ngang, Bể lọc nhanh kèm bảng kiểm tra tiêu chuẩn.</p>
+            </div>
           </div>
-          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-0.5">
-            <div class="font-bold text-emerald-900">🌊 Công nghệ XL Nước thải &amp; Nước cấp</div>
-            <p class="text-[11px] text-slate-600">Bể Aerotank, Điều hòa, Lắng đợt II, Tạo bông – Lắng ngang, Bể lọc nhanh kèm bảng đối chiếu tiêu chuẩn.</p>
-          </div>
-          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-0.5">
-            <div class="font-bold text-amber-900">💨 Xử lý Khí thải &amp; Chất thải rắn</div>
-            <p class="text-[11px] text-slate-600">Cyclone lọc bụi, Tháp hấp thụ đệm khí độc (QCVN 19), tính diện tích bãi chôn lấp &amp; nước rỉ rác.</p>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
-            <div class="font-bold text-slate-900">🏛 Kết cấu Tĩnh định &amp; Thành bể</div>
-            <p class="text-[11px] text-slate-600">Vẽ Dầm / Khung tĩnh định, giải phương pháp mặt cắt M/Q/N, quy đổi áp lực thủy tĩnh &amp; kiểm tra thành bể BTCT.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+            <div class="p-3 space-y-1">
+              <div class="flex items-center gap-1.5 font-semibold text-slate-900">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-600 shrink-0"></span>
+                <span>Xử lý Khí thải &amp; Chất thải rắn</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">Cyclone lọc bụi, Tháp hấp thụ đệm khí độc (QCVN 19), tính quy mô bãi chôn lấp &amp; lưu lượng nước rỉ rác.</p>
+            </div>
+            <div class="p-3 space-y-1">
+              <div class="flex items-center gap-1.5 font-semibold text-slate-900">
+                <span class="w-1.5 h-1.5 rounded-full bg-slate-600 shrink-0"></span>
+                <span>Kết cấu Tĩnh định &amp; Thành bể</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">Vẽ Dầm / Khung phẳng, giải mặt cắt M/Q/N, quy đổi áp lực thủy tĩnh &amp; kiểm tra sơ bộ thành bể BTCT.</p>
+            </div>
           </div>
         </div>
 
-        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-          <span>💡 <b>Mẹo nhập số nhanh:</b> gõ trực tiếp <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-800">2x10^3</code>, <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-800">2,5x10^-4</code>, <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-800">2e-3</code> hoặc <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-800">5‰</code>.</span>
+        <!-- Quick Input Reference Bar -->
+        <div class="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+          <span class="font-medium text-slate-700">Cú pháp nhập nhanh:</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <code class="px-1.5 py-0.5 rounded bg-white border border-slate-300 font-mono font-semibold text-slate-800">2x10^3</code>
+            <code class="px-1.5 py-0.5 rounded bg-white border border-slate-300 font-mono font-semibold text-slate-800">2,5x10^-4</code>
+            <code class="px-1.5 py-0.5 rounded bg-white border border-slate-300 font-mono font-semibold text-slate-800">2e-3</code>
+            <code class="px-1.5 py-0.5 rounded bg-white border border-slate-300 font-mono font-semibold text-slate-800">5‰</code>
+            <code class="px-1.5 py-0.5 rounded bg-white border border-slate-300 font-mono font-semibold text-slate-800">2%</code>
+          </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
           <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
-            <input id="chk-hide-welcome" type="checkbox" class="rounded border-slate-300 text-blue-600" />
+            <input id="chk-hide-welcome" type="checkbox" class="rounded border-slate-300 text-blue-700 focus:ring-blue-600" />
             <span>Không tự động hiện lại thông báo này</span>
           </label>
-          <button id="btn-start-welcome" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-700 hover:to-emerald-700 text-white text-xs font-bold shadow-md transition flex items-center gap-2">
-            <span>🚀</span> Bắt đầu làm việc
+          <button id="btn-start-welcome" type="button" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white text-xs font-semibold shadow-2xs transition">
+            Bắt đầu làm việc
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INLINE TOAST NOTIFICATION -->
+  <div id="app-toast" role="status" aria-live="polite" class="hidden fixed bottom-28 lg:bottom-16 right-4 z-50 max-w-sm rounded-lg border border-slate-300 border-l-4 border-l-amber-600 bg-white px-3.5 py-2.5 shadow-lg text-xs text-slate-800 flex items-start gap-2.5">
+    <span id="app-toast-msg" class="flex-1 leading-relaxed font-medium"></span>
+    <button id="app-toast-close" type="button" aria-label="Đóng" class="text-slate-400 hover:text-slate-700 font-bold leading-none">✕</button>
+  </div>
+
+  <!-- SUBTLE CORNER CAMERA / SMART PROBLEM SCANNER BUTTON -->
+  <button id="btn-open-scanner" type="button" title="Chụp hoặc dán ảnh đề bài để tự lọc & điền số liệu" aria-label="Chụp đề bài tự điền số liệu"
+    class="no-print fixed bottom-16 lg:bottom-4 right-4 z-40 rounded-full bg-slate-900/95 hover:bg-blue-700 active:scale-95 text-white border border-slate-700/60 shadow-lg px-3 py-2 flex items-center gap-1.5 text-xs font-semibold transition backdrop-blur-xs">
+    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+    <span>Quét đề</span>
+  </button>
+
+  <!-- ONE-TAP CAMERA / OCR PROBLEM SCANNER MODAL -->
+  <div id="scan-modal" role="dialog" aria-modal="true" aria-labelledby="scan-modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/50 backdrop-blur-[2px]">
+    <div class="modal-pop w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-xl bg-white shadow-xl border border-slate-300 border-t-[3px] border-t-blue-700">
+      <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-white border border-slate-300 text-blue-700 flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+          </div>
+          <div>
+            <h2 id="scan-modal-title" class="text-sm font-bold text-slate-900 leading-tight">Chụp &amp; Tự động lọc số liệu đề bài</h2>
+            <p class="text-[11px] text-slate-500">Không cần phân biệt ký hiệu — chụp ảnh hoặc dán (Ctrl+V), AI tự điền đúng ô</p>
+          </div>
+        </div>
+        <button id="btn-close-scan-x" type="button" aria-label="Đóng" class="w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 flex items-center justify-center text-sm font-semibold">✕</button>
+      </div>
+
+      <div class="p-4 space-y-3 text-xs">
+        <input id="scan-file-input" type="file" accept="image/*" capture="environment" class="hidden" />
+        <input id="scan-gallery-input" type="file" accept="image/*" class="hidden" />
+
+        <!-- Big one-handed capture buttons -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button id="btn-scan-camera" type="button" class="py-3 px-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold flex items-center justify-center gap-2 shadow-xs transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+            <span>Chụp ảnh đề bài</span>
+          </button>
+          <button id="btn-scan-gallery" type="button" class="py-3 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-semibold flex items-center justify-center gap-2 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span>Chọn ảnh / Dán Ctrl+V</span>
+          </button>
+        </div>
+
+        <!-- Preview image & OCR status -->
+        <div id="scan-img-wrap" class="hidden rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-1.5">
+          <img id="scan-img-preview" alt="Ảnh đề bài" class="max-h-40 w-full object-contain rounded border border-slate-200 bg-white" />
+        </div>
+        <div id="scan-status" class="hidden rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-900 font-medium"></div>
+
+        <!-- Editable text box (auto-filled by OCR or direct paste) -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="scan-raw-text" class="text-[11px] font-semibold text-slate-700">Nội dung đề bài nhận diện được (có thể sửa / dán trực tiếp):</label>
+            <button id="btn-scan-reparse" type="button" class="text-[11px] font-semibold text-blue-700 hover:underline">Lọc lại</button>
+          </div>
+          <textarea id="scan-raw-text" rows="3" placeholder="Chụp ảnh đề bài ở trên, nhấn Ctrl+V để dán ảnh chụp màn hình, hoặc dán chữ đề bài vào đây..."
+            class="w-full rounded-lg border border-slate-300 p-2 text-xs font-normal text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-600"></textarea>
+        </div>
+
+        <!-- Detected Module & Extracted Values Preview -->
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Mục tiêu tự nhận diện</span>
+            <select id="scan-target-select" class="text-xs font-semibold border border-slate-300 rounded-md px-2 py-1 bg-white text-slate-900 max-w-full"></select>
+          </div>
+          <div id="scan-fields-preview" class="space-y-1.5 text-[11px] text-slate-600">
+            <div class="italic text-slate-400">Chưa có số liệu được lọc. Hãy chụp ảnh hoặc dán nội dung đề bài.</div>
+          </div>
+        </div>
+
+        <!-- Optional Gemini Vision Key for messy handwritten exams -->
+        <details class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600">
+          <summary class="cursor-pointer font-semibold text-slate-700 select-none">Tùy chọn nâng cao: Dùng Gemini Vision cho chữ viết tay mờ (không bắt buộc)</summary>
+          <div class="mt-2 space-y-1.5">
+            <p class="text-[10.5px] text-slate-500">Mặc định app tự nhận diện ảnh hoàn toàn miễn phí ngay trên trình duyệt. Nếu chụp chữ viết tay khó đọc, bạn có thể nhập Gemini API Key cá nhân (lưu cục bộ trên máy bạn).</p>
+            <div class="flex gap-1.5">
+              <input id="scan-gemini-key" type="password" placeholder="AIza..." class="flex-1 border border-slate-300 rounded px-2 py-1 text-xs font-mono" />
+              <button id="btn-save-gemini-key" type="button" class="px-2.5 py-1 rounded bg-slate-800 text-white font-semibold">Lưu</button>
+            </div>
+          </div>
+        </details>
+
+        <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+          <button id="btn-scan-cancel" type="button" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Đóng</button>
+          <button id="btn-scan-apply" type="button" disabled class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold shadow-2xs transition">
+            Điền vào ô &amp; Giải ngay
           </button>
         </div>
       </div>
@@ -180,7 +316,7 @@
   </div>
 
   <!-- MAIN SPLIT WORKSPACE (2 clean full-screen tabs on mobile, side-by-side on desktop) -->
-  <div class="flex-1 flex flex-col lg:flex-row lg:overflow-hidden relative pb-14 lg:pb-0">
+  <div class="flex-1 flex flex-col lg:flex-row lg:overflow-hidden relative pb-24 lg:pb-0">
     <aside id="left-sidebar" class="w-full lg:w-[345px] shrink-0 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 lg:overflow-y-auto p-3 space-y-3"></aside>
 
     <main id="right-workspace" class="hidden lg:flex flex-1 flex-col lg:overflow-hidden bg-slate-100">

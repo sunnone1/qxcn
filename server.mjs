@@ -22,7 +22,7 @@ const server = http.createServer(async (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
     let relPath = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
     const resolved = path.resolve(__dirname, relPath);
-    if (!resolved.startsWith(__dirname)) {
+    if (resolved !== __dirname && !resolved.startsWith(__dirname + path.sep)) {
       res.writeHead(403);
       res.end('Forbidden');
       return;

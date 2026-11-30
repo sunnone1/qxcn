@@ -169,7 +169,7 @@ export function solvePressurePump(params) {
   const H_total = H_geo + hf + hc;
   const unitLossPerKm = (hf / L_m) * 1000;
 
-  const P_hyd_kW = (1000 * 9.81 * Q_m3s * H_total) / 1000;
+  const P_hyd_kW = H_total > 0 ? (1000 * 9.81 * Q_m3s * H_total) / 1000 : 0;
   const P_shaft_kW = P_hyd_kW / eta;
   const P_motor_kW = P_shaft_kW * 1.15;
 

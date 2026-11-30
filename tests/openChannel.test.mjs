@@ -206,3 +206,35 @@ test('Clean initial state contains zero preloaded demo calculations', () => {
     assert.ok(leftHtml.includes('Khu vực vẽ') && rightHtml.includes('Hệ thống sạch hoàn toàn'));
   }
 });
+
+test('Forced jump_after M3 rises toward hk and S->M(short)->S stays continuous', () => {
+  const forcedAfter = solveOpenChannel({
+    Q: 36,
+    b: 6,
+    m: 0,
+    n: 0.021,
+    reachCount: 2,
+    S01: 0.02,
+    S02: 0.00025,
+    jumpScenario: 'jump_after'
+  });
+  const m3 = forcedAfter.reachSegments[1].find((s) => s.kind === 'M₃');
+  assert.ok(m3 && m3.hEnd > m3.hStart, `M3 must rise before jump: ${m3?.hStart} -> ${m3?.hEnd}`);
+
+  const shortMid = solveOpenChannel({
+    Q: 36,
+    b: 6,
+    m: 0,
+    n: 0.021,
+    reachCount: 3,
+    S01: 0.02,
+    S02: 0.004,
+    S03: 0.02,
+    reachMode2: 'short'
+  });
+  const segs2 = shortMid.reachSegments[1];
+  const jumpSeg = segs2.find((s) => s.kind === 'jump');
+  const m2Seg = segs2.find((s) => s.kind === 'M₂');
+  assert.ok(jumpSeg && m2Seg);
+  assert.ok(Math.abs(jumpSeg.hEnd - m2Seg.hStart) < 1e-6, 'M2 should start smoothly from jump end depth');
+});

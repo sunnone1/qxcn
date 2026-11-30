@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { evalCircularManning, solveGravityPipe, solvePressurePump } from '../src/env/hydraulics.js';
 import { solveAerotank, solveEqualizationTank, solveSecondaryClarifier } from '../src/env/wastewater.js';
 import { solveCoagSedimentation, solveRapidFilter } from '../src/env/waterSupply.js';
-import { solveAbsorber, solveCyclone, solveLandfill } from '../src/env/airSolid.js';
+import { calcSeriesDustEfficiency, solveAbsorber, solveCyclone, solveLandfill, solveSettlingChamber } from '../src/env/airSolid.js';
+import { extractProblemFromText } from '../src/env/problemScanner.js';
 import {
   renderAirSolidSvg,
   renderHydraulicsSvg,
@@ -88,6 +89,7 @@ test('Environmental SVG schematic renderers output valid SVGs for all submodes',
   assert.ok(renderWastewaterSvg(solveSecondaryClarifier({ Q_day: 1200 })).includes('<svg'));
   assert.ok(renderWaterSupplySvg(solveCoagSedimentation({ Q_day: 5000 })).includes('<svg'));
   assert.ok(renderWaterSupplySvg(solveRapidFilter({ Q_day: 5000 })).includes('<svg'));
+  assert.ok(renderAirSolidSvg(solveSettlingChamber({ Q_m3h: 5400 })).includes('<svg'));
   assert.ok(renderAirSolidSvg(solveCyclone({ Q_m3h: 5400 })).includes('<svg'));
   assert.ok(renderAirSolidSvg(solveAbsorber({ Q_m3h: 6000 })).includes('<svg'));
   assert.ok(renderAirSolidSvg(solveLandfill({ M_ton_day: 80 })).includes('<svg'));
@@ -102,6 +104,7 @@ test('All KaTeX step formulas avoid unescaped & and middle-dot concatenation bug
     solveSecondaryClarifier({ Q_day: 1200 }),
     solveCoagSedimentation({ Q_day: 5000 }),
     solveRapidFilter({ Q_day: 5000 }),
+    solveSettlingChamber({ Q_m3h: 5400 }),
     solveCyclone({ Q_m3h: 5400 }),
     solveAbsorber({ Q_m3h: 6000 }),
     solveLandfill({ M_ton_day: 80 })
@@ -112,4 +115,51 @@ test('All KaTeX step formulas avoid unescaped & and middle-dot concatenation bug
       assert.equal(tex.includes('·'), false, `Raw middle-dot in KaTeX: ${tex}`);
     }
   }
+});
+
+test('Absorber guards invalid C_out >= C_in and pressure pump handles gravity downhill head', () => {
+  const badAbs = solveAbsorber({ Q_m3h: 6000, C_in: 100, C_out: 200, qcvnLimit: 500 });
+  assert.equal(badAbs.NTU, 0);
+  assert.equal(badAbs.allPass, false);
+
+  const downPump = solvePressurePump({ Q_m3h: 100, D_mm: 200, L_m: 100, H_geo: -20, sumZeta: 2, eta: 0.75 });
+  assert.equal(downPump.P_motor_kW, 0);
+});
+
+test('Gravity settling chamber (Chapter 3.2.1), Cyclone Slide 59 & Series efficiency match theory', () => {
+  const sc = solveSettlingChamber({ Q_m3h: 5400, T_C: 25, rhoP: 2200, dParticle: 80, u_gas: 0.3, H_m: 2, N_trays: 2 });
+  assert.equal(sc.unitType, 'settling_chamber');
+  assert.ok(sc.vgh_ms > 0.1 && sc.dMin_um <= 80.1);
+  assert.ok(sc.eta_laminar > 90 && sc.eta_turbulent > 60);
+  assert.equal(sc.allPass, true);
+
+  const cycMed = solveCyclone({ Q_m3h: 7200, T_C: 80, rhoP: 2200, vIn: 16, dParticle: 20, familyId: 'medium_eff' });
+  assert.ok(cycMed.Sc > 0 && cycMed.eta_turbulent > 0 && cycMed.dP_open_Pa > cycMed.dP_Pa);
+
+  const seriesEta = calcSeriesDustEfficiency([60, 80]);
+  assert.ok(Math.abs(seriesEta - 92) < 1e-6);
+});
+
+test('Problem scanner extracts dust settling chamber and open-channel exam data automatically', () => {
+  const dustText = 'Thiết kế buồng lắng bụi trọng lực lưu lượng khí Q = 5400 m3/h, vận tốc khí u = 0,3 m/s, bụi có khối lượng riêng 2,2 g/cm3, cỡ hạt d = 80 μm, nhiệt độ 25 °C, 2 tầng lắng.';
+  const ex1 = extractProblemFromText(dustText);
+  assert.equal(ex1.domain, 'airSolid');
+  assert.equal(ex1.subMode, 'settling_chamber');
+  assert.equal(ex1.params.Q_m3h, 5400);
+  assert.equal(ex1.params.u_gas, 0.3);
+  assert.equal(ex1.params.rhoP, 2200);
+  assert.equal(ex1.params.dParticle, 80);
+  assert.equal(ex1.params.T_C, 25);
+  assert.equal(ex1.params.N_trays, 2);
+
+  const chanText = 'Kênh hở mặt cắt chữ nhật có Q = 36 m3/s, bề rộng b = 6 m, hệ số nhám n = 0,021, độ dốc S01 = 2x10^-2, S02 = 4x10^-3, cuối kênh đổ ra sông.';
+  const ex2 = extractProblemFromText(chanText);
+  assert.equal(ex2.domain, 'hydraulics');
+  assert.equal(ex2.subMode, 'open_channel');
+  assert.equal(ex2.params.Q, 36);
+  assert.equal(ex2.params.b, 6);
+  assert.equal(ex2.params.n, 0.021);
+  assert.equal(ex2.params.S01, 0.02);
+  assert.equal(ex2.params.S02, 0.004);
+  assert.equal(ex2.params.downstreamMode, 'river');
 });

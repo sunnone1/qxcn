@@ -4,7 +4,7 @@ import { PIPE_ROUGHNESS, solveGravityPipe, solvePressurePump } from './hydraulic
 import { solveOpenChannel } from './openChannel.js';
 import { solveAerotank, solveEqualizationTank, solveSecondaryClarifier } from './wastewater.js';
 import { solveCoagSedimentation, solveRapidFilter } from './waterSupply.js';
-import { CYCLONE_FAMILIES, solveAbsorber, solveCyclone, solveLandfill } from './airSolid.js';
+import { CYCLONE_FAMILIES, solveAbsorber, solveCyclone, solveLandfill, solveSettlingChamber } from './airSolid.js';
 import {
   renderAirSolidSvg,
   renderHydraulicsSvg,
@@ -89,6 +89,7 @@ export function hasRequiredInputs(tab, subMode, p) {
     if (subMode === 'rapid_filter') return isPos(p.Q_day) && isPos(p.v_filt) && isPos(p.N) && p.N >= 2;
     return isPos(p.Q_day) && isPos(p.v_sed_mms) && isPos(p.H_sed);
   }
+  if (subMode === 'settling_chamber') return isPos(p.Q_m3h) && (isPos(p.u_gas) || (isPos(p.B_m) && isPos(p.H_m)));
   if (subMode === 'cyclone') return isPos(p.Q_m3h) && isPos(p.vIn);
   if (subMode === 'absorber') return isPos(p.Q_m3h) && isPos(p.C_in) && isPos(p.C_out);
   return isPos(p.M_ton_day) && isPos(p.years) && isPos(p.H_fill);
@@ -112,6 +113,7 @@ export function solveActiveEnvTab(tab, envState) {
     return s.subMode === 'coag_sed' ? solveCoagSedimentation(s.params) : solveRapidFilter(s.params);
   }
   if (tab === 'airSolid') {
+    if (s.subMode === 'settling_chamber') return solveSettlingChamber(s.params);
     if (s.subMode === 'absorber') return solveAbsorber(s.params);
     if (s.subMode === 'landfill') return solveLandfill(s.params);
     return solveCyclone(s.params);
@@ -194,6 +196,14 @@ export function renderContextHelperHtml(field = 'S01') {
     </div>`;
 }
 
+function escapeAttr(val) {
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function fieldInput(id, label, curState, placeholder = 'Nhập số...') {
   const params = curState.params || {};
   const rawInputs = curState.rawInputs || {};
@@ -202,7 +212,7 @@ function fieldInput(id, label, curState, placeholder = 'Nhập số...') {
   return `
     <div>
       <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">${label}</label>
-      <input data-env-field="${id}" type="text" inputmode="text" value="${dispVal}" placeholder="${placeholder}"
+      <input data-env-field="${id}" type="text" inputmode="text" value="${escapeAttr(dispVal)}" placeholder="${escapeAttr(placeholder)}"
         class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 sm:py-1.5 bg-white font-medium placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500" />
     </div>
   `;
@@ -427,20 +437,36 @@ export function renderEnvSidebarHtml(tab, envState, res) {
   } else {
     defaultCtxField = 'Q_m3h';
     subButtons = [
+      { id: 'settling_chamber', label: 'Buồng lắng bụi' },
       { id: 'cyclone', label: 'Cyclone Bụi' },
       { id: 'absorber', label: 'Tháp Hấp Thụ' },
       { id: 'landfill', label: 'Bãi Chôn Lấp' }
     ];
-    if (cur.subMode === 'cyclone') {
+    if (cur.subMode === 'settling_chamber') {
+      fieldsHtml = `
+        <div class="grid grid-cols-2 gap-2">
+          ${fieldInput('Q_m3h', 'Lưu lượng khí Q (m³/h)', cur, 'VD: 5400')}
+          ${fieldInput('u_gas', 'Vận tốc khí u (m/s)', cur, 'VD: 0,3')}
+          ${fieldInput('dParticle', 'Cỡ hạt bụi d (μm)', cur, 'VD: 80')}
+          ${fieldInput('rhoP', 'K.lượng riêng bụi (kg/m³)', cur, 'VD: 2200')}
+          ${fieldInput('T_C', 'Nhiệt độ khí (°C)', cur, 'VD: 25')}
+          ${fieldInput('N_trays', 'Số tầng lắng (mặc định 1)', cur, '1')}
+          ${fieldInput('L_m', 'Chiều dài L (tùy chọn, m)', cur, 'Tự tính')}
+          ${fieldInput('H_m', 'Chiều cao H (tùy chọn, m)', cur, 'VD: 2')}
+          ${fieldInput('B_m', 'Chiều rộng B (tùy chọn, m)', cur, 'Tự tính')}
+        </div>`;
+    } else if (cur.subMode === 'cyclone') {
       fieldsHtml = `
         <div class="grid grid-cols-2 gap-2">
           ${fieldInput('Q_m3h', 'Lưu lượng khí Q (m³/h)', cur, 'VD: 5400')}
           ${fieldInput('T_C', 'Nhiệt độ khí (°C)', cur, 'VD: 80')}
-          ${fieldInput('vIn', 'Vận tốc cửa vào (m/s)', cur, 'VD: 16')}
-          ${fieldInput('rhoP', 'Tỷ trọng bụi (kg/m³)', cur, 'VD: 2200')}
+          ${fieldInput('vIn', 'Vận tốc cửa vào vc (m/s)', cur, 'VD: 16')}
+          ${fieldInput('rhoP', 'K.lượng riêng bụi (kg/m³)', cur, 'VD: 2200')}
           ${fieldInput('dParticle', 'Cỡ hạt bụi d (μm)', cur, 'VD: 15')}
+          ${fieldInput('N_parallel', 'Số nhánh // (mặc định 1)', cur, '1')}
+          ${fieldInput('Ne', 'Số vòng xoáy n (4–5)', cur, '5')}
           <div>
-            <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Kiểu Cyclone</label>
+            <label class="block text-[10.5px] font-medium text-slate-600 mb-0.5">Kiểu Xyclon (Slide 59)</label>
             <select data-env-field="familyId" class="env-field-input w-full text-xs border border-slate-300 rounded-lg px-1.5 py-2 sm:py-1.5 bg-white">
               ${CYCLONE_FAMILIES.map((f) => `<option value="${f.id}" ${f.id === p.familyId ? 'selected' : ''}>${f.name.split('(')[0].trim()}</option>`).join('')}
             </select>
@@ -502,7 +528,7 @@ export function renderEnvSidebarHtml(tab, envState, res) {
   return `
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-2.5">
       <div class="text-[11px] font-bold uppercase tracking-wide text-slate-700">1. CHỌN HẠNG MỤC TÍNH TOÁN</div>
-      <div class="grid ${subButtons.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5">
+      <div class="grid ${subButtons.length === 4 || subButtons.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5">
         ${subButtons
           .map(
             (b) => `<button data-env-sub="${b.id}" class="env-sub-btn py-2 sm:py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition ${
@@ -604,12 +630,20 @@ function buildSummarySpecs(tab, res) {
       ['Thời gian lưu lắng', `${fmtNum(res.t_sed_h, 2)} giờ (L/H = ${fmtNum(res.LH_ratio, 1)})`]
     ];
   }
+  if (res.unitType === 'settling_chamber') {
+    return [
+      ['Kích thước buồng (B×H×L)', `${fmtNum(res.B, 2)} × ${fmtNum(res.H, 2)} × ${fmtNum(res.L, 2)} m${res.N_trays > 1 ? ` (${res.N_trays} tầng)` : ''}`],
+      ['Vận tốc lắng v_gh & d_min', `${fmtNum(res.vgh_ms, 4)} m/s • d_min = ${fmtNum(res.dMin_um, 1)} μm`],
+      ['Hiệu suất dòng / rối', `η_d = ${fmtNum(res.eta_laminar, 1)}% • η_r = ${fmtNum(res.eta_turbulent, 1)}%`],
+      ['Vận tốc khí & Thời gian', `u = ${fmtNum(res.u_actual, 2)} m/s • t₁=${fmtNum(res.t1_s, 1)}s / t₂=${fmtNum(res.t2_s, 1)}s`]
+    ];
+  }
   if (res.unitType === 'cyclone') {
     return [
-      ['Đường kính Cyclone', `D = ${res.D_mm} mm (H = ${fmtNum(res.H_total, 2)} m)`],
-      ['Cửa vào & Ống thoát', `${fmtNum(res.a * 1000, 0)}×${fmtNum(res.b * 1000, 0)} mm • Do = ${fmtNum(res.Do * 1000, 0)} mm`],
-      ['Đường kính cắt & Hiệu suất', `d₅₀ = ${fmtNum(res.d50_um, 2)} μm • η = ${fmtNum(res.eta_d, 1)}%`],
-      ['Tổn thất áp suất ΔP', `${fmtNum(res.dP_Pa, 0)} Pa`]
+      ['Đường kính & Chiều cao', `Dc = ${res.D_mm} mm • Lc/Zc = ${fmtNum(res.H_cyl, 2)}/${fmtNum(res.H_cone, 2)} m`],
+      ['Cửa vào & Ống thoát', `${fmtNum(res.a * 1000, 0)}×${fmtNum(res.b * 1000, 0)} mm • De = ${fmtNum(res.Do * 1000, 0)} mm (Sc=${fmtNum(res.Sc * 1000, 0)})`],
+      ['Hiệu suất Lapple / Xoáy', `d₅₀ = ${fmtNum(res.d50_um, 2)} μm • η = ${fmtNum(res.eta_d, 1)}% (rối ${fmtNum(res.eta_turbulent, 1)}%)`],
+      ['Tổn thất áp suất ΔP', `${fmtNum(res.dP_Pa, 0)} Pa (tự do ${fmtNum(res.dP_open_Pa, 0)} Pa)`]
     ];
   }
   if (res.unitType === 'absorber') {
